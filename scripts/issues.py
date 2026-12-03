@@ -4,10 +4,12 @@
     python3 scripts/issues.py md      > ISSUES.md
     python3 scripts/issues.py json    > issues.json   (consumed by the filing step)
 
-Numbers are positions in ISSUES below; they match GitHub issue numbers because
-the issues were filed in this order into an empty tracker.
+GitHub number = position in ISSUES + FIRST - 1: the issues were filed in this
+order, right after Dependabot's first six PRs took #1-#6. Inside issue text,
+`#@N` refers to the Nth entry and is rendered as its GitHub number.
 """
 import json
+import re
 import sys
 
 REPO = "https://github.com/soroban-forge-labs/soroban-gauge"
@@ -39,7 +41,7 @@ ISSUES = [
     ("core", "high", "Measure several contracts from one gauge.toml",
      "`GaugeConfig` has exactly one `[contract]`. A repository with three contracts needs three config files and three reports.",
      "Allow `[[contract]]` entries with a `name`, and a `contract = \"name\"` key on each scenario (optional when there is only one contract). Keep the single-`[contract]` form valid. Scenario names stay unique across the file so `diff` keeps matching by name.",
-     "One file measures two contracts, existing configs still parse, and docs/gauge-toml.md documents both forms. Overlaps #27 (dependency contracts): agree on the shape there first."),
+     "One file measures two contracts, existing configs still parse, and docs/gauge-toml.md documents both forms. Overlaps #@27 (dependency contracts): agree on the shape there first."),
     ("core", "medium", "Add `soroban-gauge check` to validate a config without running it",
      "The only way to find a wrong argument name or type is `run`, which also executes every scenario.",
      "Add `check [-c gauge.toml]`: load the config, read the spec from the wasm, and convert every constructor, setup and scenario argument with `ContractSpec::args` using a resolver that accepts any `@name`. Report every problem, not just the first.",
@@ -135,7 +137,7 @@ ISSUES = [
     ("runner", "high", "Register dependency contracts (e.g. a token)",
      "Only the contract under test is registered. A contract that calls a token or an oracle cannot be measured on any path that makes that call.",
      "Add `[[contract.deps]]` entries (`name`, `wasm`, optional `constructor`), registered before the main contract and addressable as `@name`. Add a fixture of a minimal token example to test it.",
-     "A scenario calling a function that calls the dependency succeeds and its instructions include the cross-contract call. Overlaps #4 and #28: agree on the alias syntax with them."),
+     "A scenario calling a function that calls the dependency succeeds and its instructions include the cross-contract call. Overlaps #@4 and #@28: agree on the alias syntax with them."),
     ("runner", "medium", "Stellar Asset Contract tokens in scenarios",
      "Many contracts take a SEP-41 token. Measuring them needs a token whose behaviour matches the network's SAC.",
      "Add `[[contract.tokens]] name = \"usdc\"` which calls `env.register_stellar_asset_contract_v2`, exposes it as `@usdc`, and `mint = { \"@alice\" = \"1000\" }` to fund accounts before setup runs.",
@@ -265,7 +267,7 @@ ISSUES = [
     ("dx", "medium", "Reusable GitHub Action",
      "Users copy `.github/workflows/gauge.yml` and edit it.",
      "Add a composite `action.yml` at the repository root with inputs `config`, `wasm`, `base-wasm` and `fail-on-regression`, and outputs `regressions` and `report-path`. It installs a pinned soroban-gauge, runs, diffs and writes the job summary. Use it in this repo's own `gauge.yml`.",
-     "`gauge.yml` uses `uses: ./` and still passes; docs/ci.md shows the one-step usage. Depends on #57 for fast installs."),
+     "`gauge.yml` uses `uses: ./` and still passes; docs/ci.md shows the one-step usage. Depends on #@57 for fast installs."),
     ("dx", "medium", "Sticky PR comment with the cost diff",
      "The diff goes to the job summary, which reviewers rarely open.",
      "Post (and update on later pushes) one PR comment with the Markdown diff. Fork PRs have a read-only token, so do it from a separate `workflow_run` workflow that downloads the diff artifact and never checks out PR code.",
@@ -285,7 +287,7 @@ ISSUES = [
     ("dx", "medium", "Homebrew tap",
      "macOS users expect `brew install`.",
      "Add a formula in a `homebrew-tap` directory (soroban-forge-labs keeps soroban-forge's tap the same way) that installs the release archive, plus a workflow that bumps it on release.",
-     "`brew install soroban-forge-labs/tap/soroban-gauge` works after a release. Depends on #57."),
+     "`brew install soroban-forge-labs/tap/soroban-gauge` works after a release. Depends on #@57."),
     ("dx", "trivial", "Troubleshooting guide",
      "Common errors (`@self` in constructor arguments, missing spec, network limits, a different SDK version in `diff`) are explained only in code.",
      "Write `docs/troubleshooting.md`: each error message as a heading, what it means and the fix. Link it from the README and from `GaugeError` docs.",
@@ -297,10 +299,18 @@ ISSUES = [
 ]
 
 # Issues that are a good first contribution: one file, obvious finished state.
-WHERE_TO_START = [1, 9, 17, 18, 24, 38, 42, 47, 51, 64]
+WHERE_TO_START = [1, 9, 17, 18, 24, 38, 42, 47, 51, 64]  # positions, not numbers
+
+FIRST = 7  # PRs #1-#6 (Dependabot) were opened before the issues were filed
+
 
 def number_of(idx):
-    return idx + 1
+    return idx + FIRST
+
+
+def refs(text):
+    """Turn `#@N` (the Nth issue in ISSUES) into its GitHub number."""
+    return re.sub(r'#@(\d+)', lambda m: f"#{number_of(int(m.group(1)) - 1)}", text)
 
 def labels(module, effort):
     out = [f"module:{module}", effort, "Stellar Wave"]
@@ -336,19 +346,19 @@ def render_md():
         "a file, it is a real one in this repository.",
         "",
         f"**All of them are filed as [GitHub issues]({REPO}/issues), and the numbers",
-        "match.** Issue #7 here is issue #7 on GitHub. This file is the readable index;",
+        "match.** Issue #10 here is issue #10 on GitHub. This file is the readable index;",
         "GitHub is where claiming, assignment and discussion happen. Labels there mirror",
         "this file: `module:core` … `module:dx` and `trivial` / `medium` / `high`.",
         "",
         "## Where to start",
         "",
         "New here? These need one file each and have an obvious finished state: "
-        + ", ".join(f"[#{n}]({REPO}/issues/{n})" for n in WHERE_TO_START)
+        + ", ".join(f"[#{number_of(n-1)}]({REPO}/issues/{number_of(n-1)})" for n in WHERE_TO_START)
         + f". The [`good first issue`]({REPO}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label has the rest.",
         "",
-        "Want to move the needle most? **#25** (real signatures instead of mocked auth) and",
-        "**#27** (dependency contracts) are the two real ceilings on what soroban-gauge can",
-        "measure. **#56** (an example with richer argument types) is the biggest test gap.",
+        refs("Want to move the needle most? **#@25** (real signatures instead of mocked auth) and"),
+        refs("**#@27** (dependency contracts) are the two real ceilings on what soroban-gauge can"),
+        refs("measure. **#@56** (an example with richer argument types) is the biggest test gap."),
         "",
         "| Module | Issues | trivial | medium | high |",
         "|---|---|---|---|---|",
@@ -369,8 +379,8 @@ def render_md():
             if m != key:
                 continue
             n = number_of(i)
-            lines += [f"### {n}. {title} — `{e}`", "", today, "", change, "",
-                      f"**Done when:** {done}", "", f"[GitHub issue #{n}]({REPO}/issues/{n})", ""]
+            lines += [f"### {n}. {title} — `{e}`", "", refs(today), "", refs(change), "",
+                      f"**Done when:** {refs(done)}", "", f"[GitHub issue #{n}]({REPO}/issues/{n})", ""]
     return "\n".join(lines).rstrip() + "\n"
 
 if __name__ == "__main__":
@@ -381,7 +391,7 @@ if __name__ == "__main__":
         out = []
         for i, (m, e, title, today, change, done) in enumerate(ISSUES):
             out.append({"number": number_of(i), "title": f"{m}: {title}",
-                        "labels": labels(m, e), "body": body(m, e, today, change, done)})
+                        "labels": labels(m, e), "body": body(m, e, refs(today), refs(change), refs(done))})
         json.dump(out, sys.stdout, indent=1)
     else:
         sys.exit("usage: issues.py md|json")

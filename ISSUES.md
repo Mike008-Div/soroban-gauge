@@ -8,26 +8,26 @@ done. They are grounded in code that exists: where an issue names a function or
 a file, it is a real one in this repository.
 
 **All of them are filed as [GitHub issues](https://github.com/soroban-forge-labs/soroban-gauge/issues), and the numbers
-match.** Issue #7 here is issue #7 on GitHub. This file is the readable index;
+match.** Issue #10 here is issue #10 on GitHub. This file is the readable index;
 GitHub is where claiming, assignment and discussion happen. Labels there mirror
 this file: `module:core` … `module:dx` and `trivial` / `medium` / `high`.
 
 ## Where to start
 
-New here? These need one file each and have an obvious finished state: [#1](https://github.com/soroban-forge-labs/soroban-gauge/issues/1), [#9](https://github.com/soroban-forge-labs/soroban-gauge/issues/9), [#17](https://github.com/soroban-forge-labs/soroban-gauge/issues/17), [#18](https://github.com/soroban-forge-labs/soroban-gauge/issues/18), [#24](https://github.com/soroban-forge-labs/soroban-gauge/issues/24), [#38](https://github.com/soroban-forge-labs/soroban-gauge/issues/38), [#42](https://github.com/soroban-forge-labs/soroban-gauge/issues/42), [#47](https://github.com/soroban-forge-labs/soroban-gauge/issues/47), [#51](https://github.com/soroban-forge-labs/soroban-gauge/issues/51), [#64](https://github.com/soroban-forge-labs/soroban-gauge/issues/64). The [`good first issue`](https://github.com/soroban-forge-labs/soroban-gauge/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label has the rest.
+New here? These need one file each and have an obvious finished state: [#7](https://github.com/soroban-forge-labs/soroban-gauge/issues/7), [#15](https://github.com/soroban-forge-labs/soroban-gauge/issues/15), [#23](https://github.com/soroban-forge-labs/soroban-gauge/issues/23), [#24](https://github.com/soroban-forge-labs/soroban-gauge/issues/24), [#30](https://github.com/soroban-forge-labs/soroban-gauge/issues/30), [#44](https://github.com/soroban-forge-labs/soroban-gauge/issues/44), [#48](https://github.com/soroban-forge-labs/soroban-gauge/issues/48), [#53](https://github.com/soroban-forge-labs/soroban-gauge/issues/53), [#57](https://github.com/soroban-forge-labs/soroban-gauge/issues/57), [#70](https://github.com/soroban-forge-labs/soroban-gauge/issues/70). The [`good first issue`](https://github.com/soroban-forge-labs/soroban-gauge/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label has the rest.
 
-Want to move the needle most? **#25** (real signatures instead of mocked auth) and
-**#27** (dependency contracts) are the two real ceilings on what soroban-gauge can
-measure. **#56** (an example with richer argument types) is the biggest test gap.
+Want to move the needle most? **#31** (real signatures instead of mocked auth) and
+**#33** (dependency contracts) are the two real ceilings on what soroban-gauge can
+measure. **#62** (an example with richer argument types) is the biggest test gap.
 
 | Module | Issues | trivial | medium | high |
 |---|---|---|---|---|
-| Module 1 — Core & CLI (`crates/core, src/main.rs`) | 1–12 | 4 | 6 | 2 |
-| Module 2 — Spec & arguments (`crates/spec`) | 13–24 | 7 | 4 | 1 |
-| Module 3 — Runner (`crates/runner`) | 25–36 | 1 | 7 | 4 |
-| Module 4 — Report (`crates/report`) | 37–46 | 7 | 3 | 0 |
-| Module 5 — Diff & budgets (`crates/diff`) | 47–55 | 4 | 4 | 1 |
-| Module 6 — DX, CI & docs (`docs/, examples/, fixtures/, .github/`) | 56–65 | 4 | 6 | 0 |
+| Module 1 — Core & CLI (`crates/core, src/main.rs`) | 7–18 | 4 | 6 | 2 |
+| Module 2 — Spec & arguments (`crates/spec`) | 19–30 | 7 | 4 | 1 |
+| Module 3 — Runner (`crates/runner`) | 31–42 | 1 | 7 | 4 |
+| Module 4 — Report (`crates/report`) | 43–52 | 7 | 3 | 0 |
+| Module 5 — Diff & budgets (`crates/diff`) | 53–61 | 4 | 4 | 1 |
+| Module 6 — DX, CI & docs (`docs/, examples/, fixtures/, .github/`) | 62–71 | 4 | 6 | 0 |
 | **Total** | **65** | **27** | **30** | **8** |
 
 **Claim before you start.** Comment on the GitHub issue and wait to be assigned:
@@ -37,7 +37,7 @@ several issues overlap, and each one says so where it does.
 
 ## Module 1 — Core & CLI (`crates/core, src/main.rs`)
 
-### 1. Print the soroban-sdk version in `--version` — `trivial`
+### 7. Print the soroban-sdk version in `--version` — `trivial`
 
 `soroban-gauge --version` prints only the gauge version (clap's `version` attribute in `src/main.rs`). The numbers it produces depend just as much on the soroban-sdk cost model, recorded as `SDK_VERSION` in `crates/runner/src/lib.rs`.
 
@@ -45,9 +45,9 @@ Add a `long_version` that prints both, e.g. `0.1.0 (soroban-sdk 29.0.1, report f
 
 **Done when:** `soroban-gauge --version` shows both versions and a CLI test in `tests/cli.rs` asserts it.
 
-[GitHub issue #1](https://github.com/soroban-forge-labs/soroban-gauge/issues/1)
+[GitHub issue #7](https://github.com/soroban-forge-labs/soroban-gauge/issues/7)
 
-### 2. Find gauge.toml in parent directories — `medium`
+### 8. Find gauge.toml in parent directories — `medium`
 
 `run` reads `gauge.toml` from the current directory only (`DEFAULT_CONFIG_FILE` in `crates/core/src/config.rs`), so running from `src/` or a subdirectory fails with a file-not-found error.
 
@@ -55,9 +55,9 @@ When `--config` is not given, search upward from the working directory, stopping
 
 **Done when:** `cd examples/counter/src && soroban-gauge run` finds `../gauge.toml`. Tested in `tests/cli.rs` with a temp directory tree.
 
-[GitHub issue #2](https://github.com/soroban-forge-labs/soroban-gauge/issues/2)
+[GitHub issue #8](https://github.com/soroban-forge-labs/soroban-gauge/issues/8)
 
-### 3. Suggest the closest key for unknown gauge.toml keys — `medium`
+### 9. Suggest the closest key for unknown gauge.toml keys — `medium`
 
 Every config struct uses `deny_unknown_fields`, so `wsam = ...` fails. That is intended, but the message is the raw TOML error (`unknown field wsam, expected one of ...`) with no hint.
 
@@ -65,19 +65,19 @@ Catch the unknown-field error in `GaugeConfig::parse` and add `did you mean \`wa
 
 **Done when:** A config with `wsam` fails with a message containing `did you mean \`wasm\``. Unit test in `config.rs`.
 
-[GitHub issue #3](https://github.com/soroban-forge-labs/soroban-gauge/issues/3)
+[GitHub issue #9](https://github.com/soroban-forge-labs/soroban-gauge/issues/9)
 
-### 4. Measure several contracts from one gauge.toml — `high`
+### 10. Measure several contracts from one gauge.toml — `high`
 
 `GaugeConfig` has exactly one `[contract]`. A repository with three contracts needs three config files and three reports.
 
 Allow `[[contract]]` entries with a `name`, and a `contract = "name"` key on each scenario (optional when there is only one contract). Keep the single-`[contract]` form valid. Scenario names stay unique across the file so `diff` keeps matching by name.
 
-**Done when:** One file measures two contracts, existing configs still parse, and docs/gauge-toml.md documents both forms. Overlaps #27 (dependency contracts): agree on the shape there first.
+**Done when:** One file measures two contracts, existing configs still parse, and docs/gauge-toml.md documents both forms. Overlaps #33 (dependency contracts): agree on the shape there first.
 
-[GitHub issue #4](https://github.com/soroban-forge-labs/soroban-gauge/issues/4)
+[GitHub issue #10](https://github.com/soroban-forge-labs/soroban-gauge/issues/10)
 
-### 5. Add `soroban-gauge check` to validate a config without running it — `medium`
+### 11. Add `soroban-gauge check` to validate a config without running it — `medium`
 
 The only way to find a wrong argument name or type is `run`, which also executes every scenario.
 
@@ -85,9 +85,9 @@ Add `check [-c gauge.toml]`: load the config, read the spec from the wasm, and c
 
 **Done when:** `check` exits 0 on `examples/counter/gauge.toml` and exits 2 listing all errors on a config with two bad scenarios. Tests in `tests/cli.rs`.
 
-[GitHub issue #5](https://github.com/soroban-forge-labs/soroban-gauge/issues/5)
+[GitHub issue #11](https://github.com/soroban-forge-labs/soroban-gauge/issues/11)
 
-### 6. Add a `--quiet` flag to `run` and `diff` — `trivial`
+### 12. Add a `--quiet` flag to `run` and `diff` — `trivial`
 
 `run` always prints the full table, and `diff` always prints every change. In CI, often only the exit code and the final summary line matter.
 
@@ -95,9 +95,9 @@ Add a global `-q/--quiet` flag that suppresses the table and prints only errors 
 
 **Done when:** `run -q` prints nothing on success; `diff -q` prints only `N metric(s) over budget.`. Tests in `tests/cli.rs`.
 
-[GitHub issue #6](https://github.com/soroban-forge-labs/soroban-gauge/issues/6)
+[GitHub issue #12](https://github.com/soroban-forge-labs/soroban-gauge/issues/12)
 
-### 7. Generate shell completions — `trivial`
+### 13. Generate shell completions — `trivial`
 
 There is no way to get tab completion for subcommands and flags.
 
@@ -105,9 +105,9 @@ Add `soroban-gauge completions <bash|zsh|fish|powershell>` using `clap_complete`
 
 **Done when:** `soroban-gauge completions zsh` prints a completion script; a test checks each shell produces non-empty output.
 
-[GitHub issue #7](https://github.com/soroban-forge-labs/soroban-gauge/issues/7)
+[GitHub issue #13](https://github.com/soroban-forge-labs/soroban-gauge/issues/13)
 
-### 8. Environment variable substitution in gauge.toml — `medium`
+### 14. Environment variable substitution in gauge.toml — `medium`
 
 Paths and addresses are literal. CI setups that build to a different target directory, or measure against a known deployed address, have to rewrite the file.
 
@@ -115,9 +115,9 @@ Expand `${VAR}` and `${VAR:-default}` in string values after parsing (not in the
 
 **Done when:** `wasm = "${WASM:-target/x.wasm}"` works both with and without `WASM` set. Unit tests in `config.rs`; documented in docs/gauge-toml.md.
 
-[GitHub issue #8](https://github.com/soroban-forge-labs/soroban-gauge/issues/8)
+[GitHub issue #14](https://github.com/soroban-forge-labs/soroban-gauge/issues/14)
 
-### 9. Hint at `stellar contract build` when the wasm is missing — `trivial`
+### 15. Hint at `stellar contract build` when the wasm is missing — `trivial`
 
 A missing wasm gives `reading target/.../x.wasm: No such file or directory (os error 2)`. New users have usually just not built the contract yet.
 
@@ -125,9 +125,9 @@ When the wasm path does not exist, add a second line: `build it first with \`ste
 
 **Done when:** The hint appears for a missing wasm and not for other I/O errors. CLI test.
 
-[GitHub issue #9](https://github.com/soroban-forge-labs/soroban-gauge/issues/9)
+[GitHub issue #15](https://github.com/soroban-forge-labs/soroban-gauge/issues/15)
 
-### 10. Publish a JSON Schema for gauge.toml — `medium`
+### 16. Publish a JSON Schema for gauge.toml — `medium`
 
 Editors cannot autocomplete or validate gauge.toml.
 
@@ -135,9 +135,9 @@ Derive a JSON Schema from the config types (`schemars`), commit it as `docs/gaug
 
 **Done when:** The schema validates `examples/counter/gauge.toml`, and the up-to-date test fails when a field is added without regenerating.
 
-[GitHub issue #10](https://github.com/soroban-forge-labs/soroban-gauge/issues/10)
+[GitHub issue #16](https://github.com/soroban-forge-labs/soroban-gauge/issues/16)
 
-### 11. Tag scenarios and filter by tag — `medium`
+### 17. Tag scenarios and filter by tag — `medium`
 
 `--filter` matches on name substrings only (`RunOptions::filter` in the runner). Grouping scenarios ("storage-heavy", "admin") means encoding the group into every name.
 
@@ -145,9 +145,9 @@ Add `tags = ["..."]` to `Scenario` and a repeatable `--tag` flag to `run` that k
 
 **Done when:** `run --tag storage` runs only tagged scenarios; docs updated; tests in core and runner.
 
-[GitHub issue #11](https://github.com/soroban-forge-labs/soroban-gauge/issues/11)
+[GitHub issue #17](https://github.com/soroban-forge-labs/soroban-gauge/issues/17)
 
-### 12. Run every gauge.toml in a workspace — `high`
+### 18. Run every gauge.toml in a workspace — `high`
 
 Each config is run separately; a monorepo needs a loop in CI and gets several reports.
 
@@ -155,13 +155,13 @@ Add `run --all [dir]`: find every `gauge.toml` under `dir` (skipping `target/`),
 
 **Done when:** `run --all .` in a tree with two configs measures both; an ADR describes the combined report; `diff` handles it.
 
-[GitHub issue #12](https://github.com/soroban-forge-labs/soroban-gauge/issues/12)
+[GitHub issue #18](https://github.com/soroban-forge-labs/soroban-gauge/issues/18)
 
 ---
 
 ## Module 2 — Spec & arguments (`crates/spec`)
 
-### 13. Support U256 and I256 arguments — `medium`
+### 19. Support U256 and I256 arguments — `medium`
 
 `convert::value` returns `arguments of type U256 are not supported yet` for 256-bit integers (`crates/spec/src/convert.rs`).
 
@@ -169,9 +169,9 @@ Parse decimal strings (and `0x` hex) into `UInt256Parts` / `Int256Parts` (hi_hi,
 
 **Done when:** Round-trip tests for 0, 1, 2^64, 2^128, 2^255-1 (and the I256 minimum) against hand-computed parts.
 
-[GitHub issue #13](https://github.com/soroban-forge-labs/soroban-gauge/issues/13)
+[GitHub issue #19](https://github.com/soroban-forge-labs/soroban-gauge/issues/19)
 
-### 14. Support MuxedAddress arguments — `medium`
+### 20. Support MuxedAddress arguments — `medium`
 
 `MuxedAddress` parameters are rejected as unsupported.
 
@@ -179,9 +179,9 @@ Accept an `M...` strkey, and `@name:<id>` meaning the generated account `@name` 
 
 **Done when:** A test converts both forms. Verify the ScVal encoding for muxed addresses against the stellar-xdr version in Cargo.lock and say how you verified it in the PR.
 
-[GitHub issue #14](https://github.com/soroban-forge-labs/soroban-gauge/issues/14)
+[GitHub issue #20](https://github.com/soroban-forge-labs/soroban-gauge/issues/20)
 
-### 15. Test and document non-string map keys — `trivial`
+### 21. Test and document non-string map keys — `trivial`
 
 `convert::key` turns a TOML table key into the map's key type, special-casing only `bool`. Integer and Address keys go through `value()` as strings. That should work, but nothing tests it.
 
@@ -189,9 +189,9 @@ Add tests for `Map<u32, _>`, `Map<Address, _>` (with `@alice` keys) and `Map<Sym
 
 **Done when:** Three new tests pass and the docs show a `Map<Address, i128>` example.
 
-[GitHub issue #15](https://github.com/soroban-forge-labs/soroban-gauge/issues/15)
+[GitHub issue #21](https://github.com/soroban-forge-labs/soroban-gauge/issues/21)
 
-### 16. Read large arguments from a file — `medium`
+### 22. Read large arguments from a file — `medium`
 
 Arguments live inline in gauge.toml. A `Vec` of 500 items or a big struct makes the file unreadable.
 
@@ -199,9 +199,9 @@ Allow `args_file = "args/batch.json"` (JSON, same shapes as inline TOML) on scen
 
 **Done when:** A scenario using `args_file` measures the same as the inline equivalent. Needs a small change in core's `Scenario`/`Step` too: say so in the PR.
 
-[GitHub issue #16](https://github.com/soroban-forge-labs/soroban-gauge/issues/16)
+[GitHub issue #22](https://github.com/soroban-forge-labs/soroban-gauge/issues/22)
 
-### 17. Add `list --json` — `trivial`
+### 23. Add `list --json` — `trivial`
 
 `soroban-gauge list` prints signatures for humans only. Tooling (editor plugins, scripts generating configs) has to parse text.
 
@@ -209,9 +209,9 @@ Derive `Serialize` for `Function` and `Param` and add `--json` to `list`, printi
 
 **Done when:** `list --json fixtures/counter.wasm | jq '.functions[].name'` lists the functions. CLI test.
 
-[GitHub issue #17](https://github.com/soroban-forge-labs/soroban-gauge/issues/17)
+[GitHub issue #23](https://github.com/soroban-forge-labs/soroban-gauge/issues/23)
 
-### 18. Show function docs in `list` — `trivial`
+### 24. Show function docs in `list` — `trivial`
 
 `ContractSpec::functions()` reads each function's doc comment into `Function.doc`, but `list` never prints it. The counter's `increment` has a doc comment that is invisible.
 
@@ -219,9 +219,9 @@ Print the first line of the doc under each signature, indented. Add `--no-docs` 
 
 **Done when:** `list fixtures/counter.wasm` shows `Adds \`by\` to \`user\`'s counter...` under `increment`. CLI test.
 
-[GitHub issue #18](https://github.com/soroban-forge-labs/soroban-gauge/issues/18)
+[GitHub issue #24](https://github.com/soroban-forge-labs/soroban-gauge/issues/24)
 
-### 19. `init`: leave out Option parameters — `trivial`
+### 25. `init`: leave out Option parameters — `trivial`
 
 `skeleton::placeholder` writes a value for `Option<T>` parameters as if they were required, so generated configs always pass `Some`.
 
@@ -229,9 +229,9 @@ Leave Option parameters out of the generated `args` table (the converter already
 
 **Done when:** Skeleton test for a spec with an Option parameter; the generated file still parses and runs.
 
-[GitHub issue #19](https://github.com/soroban-forge-labs/soroban-gauge/issues/19)
+[GitHub issue #25](https://github.com/soroban-forge-labs/soroban-gauge/issues/25)
 
-### 20. `init`: valid placeholders for unions and maps — `trivial`
+### 26. `init`: valid placeholders for unions and maps — `trivial`
 
 `skeleton::placeholder` writes `"TODO"` for union types and `{}` for maps. `"TODO"` fails at run time with `has no case TODO`.
 
@@ -239,9 +239,9 @@ For a union, use its first case: `"Case"` for a unit case, `["Case", <placeholde
 
 **Done when:** A unit test builds a spec with a union and a map parameter (construct the `ScSpecEntry` values in the test; no new fixture needed) and checks the skeleton converts without errors.
 
-[GitHub issue #20](https://github.com/soroban-forge-labs/soroban-gauge/issues/20)
+[GitHub issue #26](https://github.com/soroban-forge-labs/soroban-gauge/issues/26)
 
-### 21. Clear error for a wasm with no contract spec — `trivial`
+### 27. Clear error for a wasm with no contract spec — `trivial`
 
 A wasm without a `contractspecv0` section (not a Soroban contract, or a stripped one) gives the raw `reading contract spec from wasm: ...` error from soroban-spec.
 
@@ -249,9 +249,9 @@ Detect the missing section and say so: `no contractspecv0 section: is this a Sor
 
 **Done when:** Test with a minimal valid wasm module (8-byte header) asserting the new message.
 
-[GitHub issue #21](https://github.com/soroban-forge-labs/soroban-gauge/issues/21)
+[GitHub issue #27](https://github.com/soroban-forge-labs/soroban-gauge/issues/27)
 
-### 22. Use a setup step's return value as an argument — `high`
+### 28. Use a setup step's return value as an argument — `high`
 
 Setup steps' return values are discarded (`invoke` in `crates/runner/src/lib.rs` returns `()`). Contracts that return ids (`create_plan` -> `plan_id`) force scenarios to guess the id.
 
@@ -259,9 +259,9 @@ Allow `"$setup.N"` (the return value of setup step N, 1-based) wherever an argum
 
 **Done when:** A scenario passes the id returned by its first setup step. Touches spec and runner: coordinate with the runner owner before starting.
 
-[GitHub issue #22](https://github.com/soroban-forge-labs/soroban-gauge/issues/22)
+[GitHub issue #28](https://github.com/soroban-forge-labs/soroban-gauge/issues/28)
 
-### 23. Bytes arguments from a file — `medium`
+### 29. Bytes arguments from a file — `medium`
 
 `Bytes`/`BytesN` arguments must be inline hex. Measuring an `upgrade(wasm_hash)` or a function taking a large blob means pasting kilobytes of hex.
 
@@ -269,9 +269,9 @@ Accept `"@file:path"` for `Bytes`/`BytesN`, reading the file relative to the con
 
 **Done when:** A test reads a 32-byte file into `BytesN<32>`; a wrong-length file errors with both lengths.
 
-[GitHub issue #23](https://github.com/soroban-forge-labs/soroban-gauge/issues/23)
+[GitHub issue #29](https://github.com/soroban-forge-labs/soroban-gauge/issues/29)
 
-### 24. Explain invalid Symbol values — `trivial`
+### 30. Explain invalid Symbol values — `trivial`
 
 An invalid Symbol (too long or with `-`) gives `\`my-sym\` is not a valid Symbol`, without saying what is valid.
 
@@ -279,13 +279,13 @@ Say the rule: at most 32 characters from `a-zA-Z0-9_`. Name the first offending 
 
 **Done when:** Unit tests for a too-long symbol and one containing `-`.
 
-[GitHub issue #24](https://github.com/soroban-forge-labs/soroban-gauge/issues/24)
+[GitHub issue #30](https://github.com/soroban-forge-labs/soroban-gauge/issues/30)
 
 ---
 
 ## Module 3 — Runner (`crates/runner`)
 
-### 25. Measure with real signatures instead of mocked auth — `high`
+### 31. Measure with real signatures instead of mocked auth — `high`
 
 Every scenario calls `env.mock_all_auths()` (`measure` in `crates/runner/src/lib.rs`), so signature verification is never counted. For account contracts and multi-party flows that is most of the cost (docs/accuracy.md).
 
@@ -293,9 +293,9 @@ Add `auth = "mock" | "signed"` (per scenario, default `mock`). In `signed` mode,
 
 **Done when:** A `signed` scenario reports more instructions than the same `mock` one, and docs/accuracy.md is updated. Research first: comment on the issue with your plan before writing code.
 
-[GitHub issue #25](https://github.com/soroban-forge-labs/soroban-gauge/issues/25)
+[GitHub issue #31](https://github.com/soroban-forge-labs/soroban-gauge/issues/31)
 
-### 26. Set ledger time and sequence per scenario — `medium`
+### 32. Set ledger time and sequence per scenario — `medium`
 
 Scenarios run at the test host's default ledger (timestamp 0). Contracts that check time (vesting, subscriptions, expiries) cannot be measured on their time-dependent path.
 
@@ -303,19 +303,19 @@ Add `[scenario.ledger]` with `timestamp` and `sequence` (and the same on individ
 
 **Done when:** A test contract call that depends on time measures differently at two timestamps. Needs the config fields in core: mention it in the PR.
 
-[GitHub issue #26](https://github.com/soroban-forge-labs/soroban-gauge/issues/26)
+[GitHub issue #32](https://github.com/soroban-forge-labs/soroban-gauge/issues/32)
 
-### 27. Register dependency contracts (e.g. a token) — `high`
+### 33. Register dependency contracts (e.g. a token) — `high`
 
 Only the contract under test is registered. A contract that calls a token or an oracle cannot be measured on any path that makes that call.
 
 Add `[[contract.deps]]` entries (`name`, `wasm`, optional `constructor`), registered before the main contract and addressable as `@name`. Add a fixture of a minimal token example to test it.
 
-**Done when:** A scenario calling a function that calls the dependency succeeds and its instructions include the cross-contract call. Overlaps #4 and #28: agree on the alias syntax with them.
+**Done when:** A scenario calling a function that calls the dependency succeeds and its instructions include the cross-contract call. Overlaps #10 and #34: agree on the alias syntax with them.
 
-[GitHub issue #27](https://github.com/soroban-forge-labs/soroban-gauge/issues/27)
+[GitHub issue #33](https://github.com/soroban-forge-labs/soroban-gauge/issues/33)
 
-### 28. Stellar Asset Contract tokens in scenarios — `medium`
+### 34. Stellar Asset Contract tokens in scenarios — `medium`
 
 Many contracts take a SEP-41 token. Measuring them needs a token whose behaviour matches the network's SAC.
 
@@ -323,9 +323,9 @@ Add `[[contract.tokens]] name = "usdc"` which calls `env.register_stellar_asset_
 
 **Done when:** A scenario that transfers `@usdc` between generated accounts succeeds. Documented in docs/gauge-toml.md.
 
-[GitHub issue #28](https://github.com/soroban-forge-labs/soroban-gauge/issues/28)
+[GitHub issue #34](https://github.com/soroban-forge-labs/soroban-gauge/issues/34)
 
-### 29. Record the return value of the measured call — `medium`
+### 35. Record the return value of the measured call — `medium`
 
 `invoke` discards the result, so a scenario that "works" but returns the wrong thing looks fine.
 
@@ -333,9 +333,9 @@ Add an optional `return_value` to `ScenarioResult` (additive, no format version 
 
 **Done when:** The counter's `increment` scenario records `{"u32": 1}` (or the equivalent serde form). Touches core's report type: additive only.
 
-[GitHub issue #29](https://github.com/soroban-forge-labs/soroban-gauge/issues/29)
+[GitHub issue #35](https://github.com/soroban-forge-labs/soroban-gauge/issues/35)
 
-### 30. Explain where instructions go (`--explain`) — `high`
+### 36. Explain where instructions go (`--explain`) — `high`
 
 Reports say how many instructions a call used, not on what. soroban-sdk exposes `env.cost_estimate().budget().tracker(ContractCostType)`, which is per-cost-type data that gauge throws away.
 
@@ -343,9 +343,9 @@ Add `run --explain <scenario>` printing the top cost types (VM instantiation, ho
 
 **Done when:** `run --explain increment` on the example prints a ranked list whose CPU column sums to within a few percent of the reported instructions.
 
-[GitHub issue #30](https://github.com/soroban-forge-labs/soroban-gauge/issues/30)
+[GitHub issue #36](https://github.com/soroban-forge-labs/soroban-gauge/issues/36)
 
-### 31. Make the panic-hook swap safe under parallel tests — `medium`
+### 37. Make the panic-hook swap safe under parallel tests — `medium`
 
 `run_scenario` replaces the process-wide panic hook for every scenario (`panic::take_hook` / `set_hook`). `cargo test` runs tests on several threads, so one test can restore another's hook mid-run and print a panic it meant to hide, or hide a real test panic.
 
@@ -353,9 +353,9 @@ Install the silent hook once per `run()` call (or behind a `std::sync::Once` wit
 
 **Done when:** A test running two `run()` calls on separate threads keeps panic output from unrelated threads. Document the approach in a comment.
 
-[GitHub issue #31](https://github.com/soroban-forge-labs/soroban-gauge/issues/31)
+[GitHub issue #37](https://github.com/soroban-forge-labs/soroban-gauge/issues/37)
 
-### 32. Scenarios that are expected to fail — `medium`
+### 38. Scenarios that are expected to fail — `medium`
 
 A scenario whose call returns an error makes `run` exit 3. Failure paths (`by = 0` -> `ZeroIncrement`) cost something too, and should be measurable.
 
@@ -363,9 +363,9 @@ Add `expect_error = <code>` (contract error code) to `Scenario`. When set, the c
 
 **Done when:** The counter's zero-increment path can be measured, a wrong code fails, and docs/gauge-toml.md documents it. Touches core's `Scenario`.
 
-[GitHub issue #32](https://github.com/soroban-forge-labs/soroban-gauge/issues/32)
+[GitHub issue #38](https://github.com/soroban-forge-labs/soroban-gauge/issues/38)
 
-### 33. Run scenarios in parallel — `medium`
+### 39. Run scenarios in parallel — `medium`
 
 Scenarios run one after another. Each has its own `Env` (ADR 004), so they are independent.
 
@@ -373,9 +373,9 @@ Run them on a thread pool (std threads with a work queue are enough; `Env` is no
 
 **Done when:** The example's report is byte-identical with `--jobs 1` and `--jobs 8`; a test asserts it.
 
-[GitHub issue #33](https://github.com/soroban-forge-labs/soroban-gauge/issues/33)
+[GitHub issue #39](https://github.com/soroban-forge-labs/soroban-gauge/issues/39)
 
-### 34. Say which network limit a scenario exceeded — `trivial`
+### 40. Say which network limit a scenario exceeded — `trivial`
 
 When a call exceeds the mainnet per-transaction limits (enforced by default), the scenario fails with the host's raw error, which makes it hard to see it was a limit and which one.
 
@@ -383,9 +383,9 @@ Detect the resource-limit error and rewrite it as `exceeds mainnet limit for <re
 
 **Done when:** A test using `increment_many` with enough users to exceed a limit gets the new message (or pick a smaller limit through an internal option so the test stays fast).
 
-[GitHub issue #34](https://github.com/soroban-forge-labs/soroban-gauge/issues/34)
+[GitHub issue #40](https://github.com/soroban-forge-labs/soroban-gauge/issues/40)
 
-### 35. Show usage as a share of the network limit — `medium`
+### 41. Show usage as a share of the network limit — `medium`
 
 A reader cannot tell whether 1.2M instructions is a lot. The mainnet per-transaction limits are known (`InvocationResourceLimits::mainnet()` in soroban-sdk).
 
@@ -393,9 +393,9 @@ Add `limits_pct` to `ScenarioResult` (additive): each limited metric as a percen
 
 **Done when:** The example table shows a `% of limit` column. Touches core (report type) and report (column): coordinate.
 
-[GitHub issue #35](https://github.com/soroban-forge-labs/soroban-gauge/issues/35)
+[GitHub issue #41](https://github.com/soroban-forge-labs/soroban-gauge/issues/41)
 
-### 36. Start scenarios from a ledger snapshot — `high`
+### 42. Start scenarios from a ledger snapshot — `high`
 
 State comes only from setup steps. Measuring against realistic state (a pool with 10k positions) would need thousands of setup calls.
 
@@ -403,13 +403,13 @@ Allow `[contract] snapshot = "state.json"`, loaded with `Env::from_ledger_snapsh
 
 **Done when:** A scenario runs against a snapshot produced by `stellar snapshot create`. Document how to make one. Write an ADR: this changes ADR 004's "fresh host" story.
 
-[GitHub issue #36](https://github.com/soroban-forge-labs/soroban-gauge/issues/36)
+[GitHub issue #42](https://github.com/soroban-forge-labs/soroban-gauge/issues/42)
 
 ---
 
 ## Module 4 — Report (`crates/report`)
 
-### 37. Choose table columns with `--columns` — `medium`
+### 43. Choose table columns with `--columns` — `medium`
 
 The table shows a fixed set of columns (`COLUMNS` in `crates/report/src/lib.rs`). Rent metrics never show, and some users only care about instructions and fee.
 
@@ -417,9 +417,9 @@ Add `--columns instructions,fee_total,write_bytes` accepting any metric name (`R
 
 **Done when:** `run --columns instructions` prints two columns (scenario + instructions); unknown names are an error that lists the valid ones.
 
-[GitHub issue #37](https://github.com/soroban-forge-labs/soroban-gauge/issues/37)
+[GitHub issue #43](https://github.com/soroban-forge-labs/soroban-gauge/issues/43)
 
-### 38. Show fees in XLM — `trivial`
+### 44. Show fees in XLM — `trivial`
 
 Fees are printed in stroops. `28,658,563` is easier to judge as `2.8658563 XLM`.
 
@@ -427,9 +427,9 @@ Add `--fee-unit stroops|xlm` (default stroops) to `run`, formatting with 7 decim
 
 **Done when:** Table and Markdown show XLM with the flag; JSON is unchanged. Tests in the report crate.
 
-[GitHub issue #38](https://github.com/soroban-forge-labs/soroban-gauge/issues/38)
+[GitHub issue #44](https://github.com/soroban-forge-labs/soroban-gauge/issues/44)
 
-### 39. Fold failure details in Markdown output — `trivial`
+### 45. Fold failure details in Markdown output — `trivial`
 
 Markdown output lists every failure message as a bullet. Long host errors make PR comments hard to read.
 
@@ -437,9 +437,9 @@ Wrap the failure and limit-violation lines in a `<details><summary>N failed</sum
 
 **Done when:** Markdown for a report with failures contains `<details>`; the table format is unchanged.
 
-[GitHub issue #39](https://github.com/soroban-forge-labs/soroban-gauge/issues/39)
+[GitHub issue #45](https://github.com/soroban-forge-labs/soroban-gauge/issues/45)
 
-### 40. CSV output — `trivial`
+### 46. CSV output — `trivial`
 
 There is no format that drops straight into a spreadsheet.
 
@@ -447,9 +447,9 @@ Add `--format csv`: a header row with every metric name and fee field, one row p
 
 **Done when:** `run -f csv` output parses with a CSV reader in a test, with one row per scenario.
 
-[GitHub issue #40](https://github.com/soroban-forge-labs/soroban-gauge/issues/40)
+[GitHub issue #46](https://github.com/soroban-forge-labs/soroban-gauge/issues/46)
 
-### 41. Self-contained HTML report — `medium`
+### 47. Self-contained HTML report — `medium`
 
 Sharing results with non-developers means pasting a terminal table.
 
@@ -457,9 +457,9 @@ Add `--format html`: one file with inline CSS and SVG bar charts per metric, no 
 
 **Done when:** `run -f html -o -` produces a file that renders offline; a test checks scenario names are escaped (`<script>` as a name).
 
-[GitHub issue #41](https://github.com/soroban-forge-labs/soroban-gauge/issues/41)
+[GitHub issue #47](https://github.com/soroban-forge-labs/soroban-gauge/issues/47)
 
-### 42. Sort the table with `--sort` — `trivial`
+### 48. Sort the table with `--sort` — `trivial`
 
 Rows are in config order. Finding the most expensive call means reading every row.
 
@@ -467,9 +467,9 @@ Add `--sort <metric>` (descending) to `run`; config order stays the default. Fai
 
 **Done when:** `run --sort instructions` puts `increment_many: 10 users` first on the example.
 
-[GitHub issue #42](https://github.com/soroban-forge-labs/soroban-gauge/issues/42)
+[GitHub issue #48](https://github.com/soroban-forge-labs/soroban-gauge/issues/48)
 
-### 43. Colour terminal output — `trivial`
+### 49. Colour terminal output — `trivial`
 
 Over-limit and failed rows look like the others.
 
@@ -477,9 +477,9 @@ Colour failed rows red and over-limit rows yellow with plain ANSI codes (no depe
 
 **Done when:** `--color always` output contains the ANSI codes; piping (`| cat`) contains none. Tests use `always`/`never`.
 
-[GitHub issue #43](https://github.com/soroban-forge-labs/soroban-gauge/issues/43)
+[GitHub issue #49](https://github.com/soroban-forge-labs/soroban-gauge/issues/49)
 
-### 44. Fee breakdown view — `trivial`
+### 50. Fee breakdown view — `trivial`
 
 The JSON report has a per-resource fee breakdown (`Fee`), but there is no way to see it without reading the JSON.
 
@@ -487,9 +487,9 @@ Add `run --breakdown`, printing a second table with each `Fee` field per scenari
 
 **Done when:** On the example it shows `temporary_entry_rent` dominating `increment`, matching docs/metrics.md.
 
-[GitHub issue #44](https://github.com/soroban-forge-labs/soroban-gauge/issues/44)
+[GitHub issue #50](https://github.com/soroban-forge-labs/soroban-gauge/issues/50)
 
-### 45. JUnit XML output — `medium`
+### 51. JUnit XML output — `medium`
 
 CI systems that render test results (GitLab, Jenkins, Buildkite) cannot show scenarios.
 
@@ -497,9 +497,9 @@ Add `--format junit`: one `<testcase>` per scenario with metrics as `<property>`
 
 **Done when:** Output validates against the common JUnit schema in a test (check structure, no schema dependency needed).
 
-[GitHub issue #45](https://github.com/soroban-forge-labs/soroban-gauge/issues/45)
+[GitHub issue #51](https://github.com/soroban-forge-labs/soroban-gauge/issues/51)
 
-### 46. Truncate long scenario names — `trivial`
+### 52. Truncate long scenario names — `trivial`
 
 Long scenario names push the numeric columns off narrow terminals.
 
@@ -507,13 +507,13 @@ Add `--width N` (default: the `COLUMNS` env var or 120) and truncate the first c
 
 **Done when:** Table output with a 200-character name fits in 120 columns; Markdown keeps the full name.
 
-[GitHub issue #46](https://github.com/soroban-forge-labs/soroban-gauge/issues/46)
+[GitHub issue #52](https://github.com/soroban-forge-labs/soroban-gauge/issues/52)
 
 ---
 
 ## Module 5 — Diff & budgets (`crates/diff`)
 
-### 47. Show only regressions with `--only-regressions` — `trivial`
+### 53. Show only regressions with `--only-regressions` — `trivial`
 
 `diff` lists every changed metric. Unrelated noise such as `fee_total +0.00%` hides the over-budget lines (see the README example).
 
@@ -521,9 +521,9 @@ Add `--only-regressions` to print only over-budget rows (summary and notes uncha
 
 **Done when:** On the README example, the flag prints just the three over-budget rows.
 
-[GitHub issue #47](https://github.com/soroban-forge-labs/soroban-gauge/issues/47)
+[GitHub issue #53](https://github.com/soroban-forge-labs/soroban-gauge/issues/53)
 
-### 48. Ignore tiny absolute changes — `medium`
+### 54. Ignore tiny absolute changes — `medium`
 
 A metric that moves from 207 to 208 stroops is a 0.48% change, which is noise. With a 0% budget (`write_bytes = 0.0` in the example) any one-byte change fails.
 
@@ -531,9 +531,9 @@ Add `[budget.min_abs_change]` per metric (e.g. `fee_total = 100`): changes small
 
 **Done when:** Unit tests in the diff crate; the option is documented. Touches core's `Budget`.
 
-[GitHub issue #48](https://github.com/soroban-forge-labs/soroban-gauge/issues/48)
+[GitHub issue #54](https://github.com/soroban-forge-labs/soroban-gauge/issues/54)
 
-### 49. Per-scenario budgets — `medium`
+### 55. Per-scenario budgets — `medium`
 
 Budgets are global (`[budget]`). One known-volatile scenario forces a looser budget for everything.
 
@@ -541,9 +541,9 @@ Allow `[scenario.budget]` with `max_increase_pct` and `metrics`, taking preceden
 
 **Done when:** A scenario with its own 50% budget passes a 20% growth while the global 5% still fails another scenario. Touches core's `Scenario`.
 
-[GitHub issue #49](https://github.com/soroban-forge-labs/soroban-gauge/issues/49)
+[GitHub issue #55](https://github.com/soroban-forge-labs/soroban-gauge/issues/55)
 
-### 50. Pair renamed scenarios — `medium`
+### 56. Pair renamed scenarios — `medium`
 
 Renaming a scenario shows it as removed plus new, so its regression is never compared.
 
@@ -551,9 +551,9 @@ When a removed and an added scenario have the same `fn` and identical arguments 
 
 **Done when:** A test with a renamed scenario reports changes rather than added/removed.
 
-[GitHub issue #50](https://github.com/soroban-forge-labs/soroban-gauge/issues/50)
+[GitHub issue #56](https://github.com/soroban-forge-labs/soroban-gauge/issues/56)
 
-### 51. `--fail-on-removed` — `trivial`
+### 57. `--fail-on-removed` — `trivial`
 
 Deleting a scenario silently drops it from the comparison, which is an easy way to hide a regression.
 
@@ -561,9 +561,9 @@ Add `--fail-on-removed`: exit 1 if any baseline scenario is missing from the new
 
 **Done when:** CLI test: removing a scenario fails only with the flag.
 
-[GitHub issue #51](https://github.com/soroban-forge-labs/soroban-gauge/issues/51)
+[GitHub issue #57](https://github.com/soroban-forge-labs/soroban-gauge/issues/57)
 
-### 52. Budget for wasm size — `medium`
+### 58. Budget for wasm size — `medium`
 
 Reports record `wasm.size_bytes`, but `diff` ignores it. Wasm size drives upload cost and the per-call cost of loading the contract.
 
@@ -571,9 +571,9 @@ Compare `wasm.size_bytes` and report it as a pseudo-scenario row `(wasm)` with m
 
 **Done when:** A head report with a 10% larger wasm fails at the default 5% budget. Touches core's `Budget`.
 
-[GitHub issue #52](https://github.com/soroban-forge-labs/soroban-gauge/issues/52)
+[GitHub issue #58](https://github.com/soroban-forge-labs/soroban-gauge/issues/58)
 
-### 53. Group improvements and regressions in Markdown — `trivial`
+### 59. Group improvements and regressions in Markdown — `trivial`
 
 Markdown diff output is one table mixing over-budget, within-budget and improved rows.
 
@@ -581,9 +581,9 @@ In Markdown, render three sections: over budget, within budget, improved, each w
 
 **Done when:** Markdown for a mixed diff has the three headings in that order.
 
-[GitHub issue #53](https://github.com/soroban-forge-labs/soroban-gauge/issues/53)
+[GitHub issue #59](https://github.com/soroban-forge-labs/soroban-gauge/issues/59)
 
-### 54. `soroban-gauge history`: trends across many reports — `high`
+### 60. `soroban-gauge history`: trends across many reports — `high`
 
 `diff` compares exactly two reports. There is no view of how a function's cost moved over the last 30 merges.
 
@@ -591,9 +591,9 @@ Add `history <report>...` (ordered, e.g. CI artifacts by date) printing, per sce
 
 **Done when:** `history r1.json r2.json r3.json --metric instructions` prints one row per scenario with three values.
 
-[GitHub issue #54](https://github.com/soroban-forge-labs/soroban-gauge/issues/54)
+[GitHub issue #60](https://github.com/soroban-forge-labs/soroban-gauge/issues/60)
 
-### 55. Summary object in JSON diff output — `trivial`
+### 61. Summary object in JSON diff output — `trivial`
 
 `diff -f json` has the raw lists. Consumers have to count regressions and improvements themselves.
 
@@ -601,13 +601,13 @@ Add `summary: { regressions, improvements, within_budget, added, removed }` to t
 
 **Done when:** A unit test checks the counts on a mixed diff.
 
-[GitHub issue #55](https://github.com/soroban-forge-labs/soroban-gauge/issues/55)
+[GitHub issue #61](https://github.com/soroban-forge-labs/soroban-gauge/issues/61)
 
 ---
 
 ## Module 6 — DX, CI & docs (`docs/, examples/, fixtures/, .github/`)
 
-### 56. Second example contract with structs and i128 — `medium`
+### 62. Second example contract with structs and i128 — `medium`
 
 `examples/counter` only takes `Address`, `u32` and `Vec<Address>`, so struct, union, enum and i128 conversion is tested only in unit tests, never end to end.
 
@@ -615,9 +615,9 @@ Add `examples/escrow` (or similar) with a `#[contracttype]` struct argument, an 
 
 **Done when:** `cargo test --workspace` measures every scenario in the new example; `fixtures.yml` covers the new fixture.
 
-[GitHub issue #56](https://github.com/soroban-forge-labs/soroban-gauge/issues/56)
+[GitHub issue #62](https://github.com/soroban-forge-labs/soroban-gauge/issues/62)
 
-### 57. Release binaries for Linux, macOS and Windows — `medium`
+### 63. Release binaries for Linux, macOS and Windows — `medium`
 
 Installing means `cargo install --git`, which compiles soroban-sdk and takes minutes in CI.
 
@@ -625,19 +625,19 @@ Add a `release.yml` that builds on a `v*` tag for x86_64/aarch64 Linux and macOS
 
 **Done when:** A test tag on a fork produces all archives; docs/releasing.md is updated.
 
-[GitHub issue #57](https://github.com/soroban-forge-labs/soroban-gauge/issues/57)
+[GitHub issue #63](https://github.com/soroban-forge-labs/soroban-gauge/issues/63)
 
-### 58. Reusable GitHub Action — `medium`
+### 64. Reusable GitHub Action — `medium`
 
 Users copy `.github/workflows/gauge.yml` and edit it.
 
 Add a composite `action.yml` at the repository root with inputs `config`, `wasm`, `base-wasm` and `fail-on-regression`, and outputs `regressions` and `report-path`. It installs a pinned soroban-gauge, runs, diffs and writes the job summary. Use it in this repo's own `gauge.yml`.
 
-**Done when:** `gauge.yml` uses `uses: ./` and still passes; docs/ci.md shows the one-step usage. Depends on #57 for fast installs.
+**Done when:** `gauge.yml` uses `uses: ./` and still passes; docs/ci.md shows the one-step usage. Depends on #63 for fast installs.
 
-[GitHub issue #58](https://github.com/soroban-forge-labs/soroban-gauge/issues/58)
+[GitHub issue #64](https://github.com/soroban-forge-labs/soroban-gauge/issues/64)
 
-### 59. Sticky PR comment with the cost diff — `medium`
+### 65. Sticky PR comment with the cost diff — `medium`
 
 The diff goes to the job summary, which reviewers rarely open.
 
@@ -645,9 +645,9 @@ Post (and update on later pushes) one PR comment with the Markdown diff. Fork PR
 
 **Done when:** A PR from a fork gets a comment that updates on the next push; the workflow has a comment explaining why it is safe.
 
-[GitHub issue #59](https://github.com/soroban-forge-labs/soroban-gauge/issues/59)
+[GitHub issue #65](https://github.com/soroban-forge-labs/soroban-gauge/issues/65)
 
-### 60. Tutorial: measuring a token contract — `trivial`
+### 66. Tutorial: measuring a token contract — `trivial`
 
 The docs explain options but there is no walkthrough from an empty contract to a CI budget.
 
@@ -655,9 +655,9 @@ Write `docs/tutorial.md`: create a token with `soroban-forge new my-token --temp
 
 **Done when:** A newcomer can follow it end to end; every command shown was run and its output pasted.
 
-[GitHub issue #60](https://github.com/soroban-forge-labs/soroban-gauge/issues/60)
+[GitHub issue #66](https://github.com/soroban-forge-labs/soroban-gauge/issues/66)
 
-### 61. Docs site with mdBook — `medium`
+### 67. Docs site with mdBook — `medium`
 
 Docs are Markdown files on GitHub only.
 
@@ -665,9 +665,9 @@ Add `book.toml` and `docs/SUMMARY.md`, plus a workflow that builds the book on P
 
 **Done when:** The site builds in CI and every page in docs/ is reachable from SUMMARY.md.
 
-[GitHub issue #61](https://github.com/soroban-forge-labs/soroban-gauge/issues/61)
+[GitHub issue #67](https://github.com/soroban-forge-labs/soroban-gauge/issues/67)
 
-### 62. Terminal recording in the README — `trivial`
+### 68. Terminal recording in the README — `trivial`
 
 The README shows text output only.
 
@@ -675,19 +675,19 @@ Record `init` -> `run` -> `diff` with asciinema (or a GIF made with vhs) and emb
 
 **Done when:** The README shows the recording, and the file is under 2 MB (it must pass the malware guard's binary-file rule: put it under `docs/assets/` and update the guard's allowlist in the same PR).
 
-[GitHub issue #62](https://github.com/soroban-forge-labs/soroban-gauge/issues/62)
+[GitHub issue #68](https://github.com/soroban-forge-labs/soroban-gauge/issues/68)
 
-### 63. Homebrew tap — `medium`
+### 69. Homebrew tap — `medium`
 
 macOS users expect `brew install`.
 
 Add a formula in a `homebrew-tap` directory (soroban-forge-labs keeps soroban-forge's tap the same way) that installs the release archive, plus a workflow that bumps it on release.
 
-**Done when:** `brew install soroban-forge-labs/tap/soroban-gauge` works after a release. Depends on #57.
+**Done when:** `brew install soroban-forge-labs/tap/soroban-gauge` works after a release. Depends on #63.
 
-[GitHub issue #63](https://github.com/soroban-forge-labs/soroban-gauge/issues/63)
+[GitHub issue #69](https://github.com/soroban-forge-labs/soroban-gauge/issues/69)
 
-### 64. Troubleshooting guide — `trivial`
+### 70. Troubleshooting guide — `trivial`
 
 Common errors (`@self` in constructor arguments, missing spec, network limits, a different SDK version in `diff`) are explained only in code.
 
@@ -695,9 +695,9 @@ Write `docs/troubleshooting.md`: each error message as a heading, what it means 
 
 **Done when:** Every error string a user can hit from `crates/*/src` has an entry (check with grep and list them in the PR).
 
-[GitHub issue #64](https://github.com/soroban-forge-labs/soroban-gauge/issues/64)
+[GitHub issue #70](https://github.com/soroban-forge-labs/soroban-gauge/issues/70)
 
-### 65. Using soroban-gauge with soroban-forge projects — `trivial`
+### 71. Using soroban-gauge with soroban-forge projects — `trivial`
 
 soroban-forge scaffolds contracts with CI (`ci-init`), but nothing explains how to add cost budgets to that CI.
 
@@ -705,4 +705,4 @@ Write `docs/with-soroban-forge.md`: run `soroban-gauge init` in a forge project,
 
 **Done when:** The guide was followed in a freshly generated forge project, and the job ran green.
 
-[GitHub issue #65](https://github.com/soroban-forge-labs/soroban-gauge/issues/65)
+[GitHub issue #71](https://github.com/soroban-forge-labs/soroban-gauge/issues/71)
