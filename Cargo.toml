@@ -1,0 +1,52 @@
+[package]
+name = "soroban-gauge"
+description = "Resource and fee budgets for Soroban smart contracts: measure every function, diff against a baseline, fail CI on regressions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+readme = "README.md"
+keywords = ["soroban", "stellar", "smart-contracts", "gas", "benchmark"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "soroban-gauge"
+path = "src/main.rs"
+
+[dependencies]
+soroban-gauge-core = { path = "crates/core" }
+soroban-gauge-spec = { path = "crates/spec" }
+soroban-gauge-runner = { path = "crates/runner" }
+soroban-gauge-report = { path = "crates/report" }
+soroban-gauge-diff = { path = "crates/diff" }
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true
+
+[workspace]
+members = ["crates/*"]
+# Example contracts are standalone wasm crates built with stellar-cli.
+exclude = ["examples"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/soroban-forge-labs/soroban-gauge"
+rust-version = "1.91"
+
+[workspace.dependencies]
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = "0.8"
+tempfile = "3"
+sha2 = "0.10"
+hex = "0.4"
+soroban-sdk = { version = "=29.0.1", features = ["testutils"] }
+soroban-spec = "=29.0.1"

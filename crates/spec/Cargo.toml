@@ -1,0 +1,16 @@
+[package]
+name = "soroban-gauge-spec"
+description = "Reads a Soroban contract's interface from its wasm and turns gauge.toml arguments into ScVal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+soroban-gauge-core = { path = "../core" }
+soroban-spec.workspace = true
+# Same version soroban-spec and soroban-sdk use, so the types are shared.
+stellar-xdr = { version = "=28.0.0", default-features = false, features = ["std"] }
+toml.workspace = true
+hex.workspace = true

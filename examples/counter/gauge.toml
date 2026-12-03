@@ -1,0 +1,42 @@
+# Scenarios for the example counter contract. CI runs this file on every PR
+# and diffs the result against main (see .github/workflows/gauge.yml).
+
+[contract]
+wasm = "target/wasm32v1-none/release/gauge_example_counter.wasm"
+constructor = { admin = "@admin" }
+
+[budget]
+max_increase_pct = 2.0
+
+[budget.metrics]
+# Any new storage written per call is a deliberate change: make it visible.
+write_bytes = 0.0
+
+[[scenario]]
+name = "increment: first call creates the entry"
+fn = "increment"
+args = { user = "@alice", by = 1 }
+
+[[scenario]]
+name = "increment: existing entry"
+fn = "increment"
+args = { user = "@alice", by = 1 }
+setup = [{ fn = "increment", args = { user = "@alice", by = 1 } }]
+
+[[scenario]]
+name = "increment_many: 10 users"
+fn = "increment_many"
+args = { users = ["@u0", "@u1", "@u2", "@u3", "@u4", "@u5", "@u6", "@u7", "@u8", "@u9"] }
+
+[scenario.limits]
+instructions = 20_000_000
+
+[[scenario]]
+name = "get"
+fn = "get"
+args = { user = "@alice" }
+setup = [{ fn = "increment", args = { user = "@alice", by = 5 } }]
+
+[[scenario]]
+name = "admin"
+fn = "admin"

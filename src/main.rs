@@ -1,0 +1,222 @@
+//! soroban-gauge: resource and fee budgets for Soroban contracts.
+//!
+//! Thin command layer. Each subcommand parses flags, calls one crate and
+//! maps errors to exit codes (`docs/exit-codes.md`). Logic belongs in the
+//! crates, not here.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use soroban_gauge_core::config::DEFAULT_CONFIG_FILE;
+use soroban_gauge_core::{GaugeConfig, GaugeError, Report, Result};
+use soroban_gauge_report::Format;
+use soroban_gauge_runner::RunOptions;
+use soroban_gauge_spec::ContractSpec;
+
+#[derive(Parser)]
+#[command(
+    name = "soroban-gauge",
+    version,
+    about = "Measure what every Soroban contract function costs, and fail CI when it grows",
+    long_about = None
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Measure every scenario in gauge.toml
+    Run {
+        /// Config file
+        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
+        config: PathBuf,
+        /// Use this wasm instead of the one in gauge.toml
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+        /// Output format: table, markdown or json
+        #[arg(short, long, default_value = "table")]
+        format: Format,
+        /// Also write the JSON report to this file (for `diff` later)
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Only run scenarios whose name contains this text
+        #[arg(long)]
+        filter: Option<String>,
+        /// Do not enforce mainnet per-transaction resource limits
+        #[arg(long)]
+        no_network_limits: bool,
+    },
+    /// Compare two JSON reports and fail if a metric grew past the budget
+    Diff {
+        /// Baseline report (e.g. from the main branch)
+        base: PathBuf,
+        /// New report
+        head: PathBuf,
+        /// Read [budget] from this config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+        /// Override the default allowed increase, in percent
+        #[arg(long)]
+        max_increase: Option<f64>,
+        /// Output format: table, markdown or json
+        #[arg(short, long, default_value = "table")]
+        format: Format,
+    },
+    /// List the functions a contract exports, with parameter types
+    List {
+        /// Contract wasm
+        wasm: PathBuf,
+    },
+    /// Write a starter gauge.toml with one scenario per function
+    Init {
+        /// Contract wasm
+        wasm: PathBuf,
+        /// Where to write the config
+        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
+        out: PathBuf,
+        /// Overwrite an existing file
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
+    std::fs::read(path).map_err(|source| GaugeError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn write(path: &Path, text: &str) -> Result<()> {
+    std::fs::write(path, text).map_err(|source| GaugeError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Command::Run {
+            config,
+            wasm,
+            format,
+            out,
+            filter,
+            no_network_limits,
+        } => {
+            let cfg = GaugeConfig::load(&config)?;
+            let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
+            let bytes = read(&wasm_path)?;
+            let report = soroban_gauge_runner::run(
+                &cfg,
+                &bytes,
+                &RunOptions {
+                    filter,
+                    no_network_limits,
+                },
+            );
+            print!("{}", soroban_gauge_report::render(&report, format));
+            if let Some(out) = out {
+                write(&out, &soroban_gauge_report::render(&report, Format::Json))?;
+            }
+            if report.failed() > 0 {
+                return Err(GaugeError::ScenarioFailed {
+                    failed: report.failed(),
+                    total: report.scenarios.len(),
+                });
+            }
+            if report.limit_violations() > 0 {
+                return Err(GaugeError::BudgetExceeded(report.limit_violations()));
+            }
+            Ok(())
+        }
+        Command::Diff {
+            base,
+            head,
+            config,
+            max_increase,
+            format,
+        } => {
+            let mut budget = match config {
+                Some(c) => GaugeConfig::load(&c)?.budget,
+                None => Default::default(),
+            };
+            if let Some(pct) = max_increase {
+                if pct < 0.0 {
+                    return Err(GaugeError::Config {
+                        path: "--max-increase".into(),
+                        message: "must not be negative".into(),
+                    });
+                }
+                budget.max_increase_pct = pct;
+            }
+            let diff =
+                soroban_gauge_diff::compare(&Report::load(&base)?, &Report::load(&head)?, &budget);
+            print!("{}", soroban_gauge_diff::render(&diff, format));
+            match diff.regressions() {
+                0 => Ok(()),
+                n => Err(GaugeError::BudgetExceeded(n)),
+            }
+        }
+        Command::List { wasm } => {
+            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            if let Some(c) = spec.constructor() {
+                println!("constructor({})", params(&c));
+            }
+            for f in spec.functions() {
+                match &f.returns {
+                    Some(r) => println!("{}({}) -> {r}", f.name, params(&f)),
+                    None => println!("{}({})", f.name, params(&f)),
+                }
+            }
+            Ok(())
+        }
+        Command::Init { wasm, out, force } => {
+            if out.exists() && !force {
+                return Err(GaugeError::Config {
+                    path: out,
+                    message: "already exists (use --force to overwrite)".into(),
+                });
+            }
+            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            // Store the wasm path relative to where the config is written.
+            let base = out.parent().filter(|p| !p.as_os_str().is_empty());
+            let rel = match base {
+                Some(dir) => wasm.strip_prefix(dir).unwrap_or(&wasm).to_path_buf(),
+                None => wasm.clone(),
+            };
+            write(
+                &out,
+                &soroban_gauge_spec::skeleton_config(&spec, &rel.to_string_lossy()),
+            )?;
+            eprintln!(
+                "wrote {} with {} scenario(s); edit the arguments, then run `soroban-gauge run -c {}`",
+                out.display(),
+                spec.functions().len(),
+                out.display()
+            );
+            Ok(())
+        }
+    }
+}
+
+fn params(f: &soroban_gauge_spec::Function) -> String {
+    f.params
+        .iter()
+        .map(|p| format!("{}: {}", p.name, p.type_name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(e.exit_code() as u8)
+        }
+    }
+}

@@ -1,0 +1,6 @@
+/target
+examples/*/target
+*.swp
+.DS_Store
+# Reports from local runs; commit a baseline deliberately if you want one.
+/gauge-report*.json

@@ -1,0 +1,34 @@
+# Turns the "Module" dropdown on the issue forms into the matching module:*
+# label. The PR-side equivalent is labeler.yml.
+name: issue module label
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    name: apply module label
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            // The issue body is untrusted: it is only matched against an
+            // allowlist of labels, never evaluated or passed to a shell.
+            const known = ['core', 'spec', 'runner', 'report', 'diff', 'dx'].map((m) => `module:${m}`);
+            const body = context.payload.issue.body || '';
+            const match = body.match(/^### Module\s*\n+\s*(module:[a-z]+)/m);
+            if (!match || !known.includes(match[1])) {
+              core.info('no module selected in the issue form');
+              return;
+            }
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.issue.number,
+              labels: [match[1]],
+            });

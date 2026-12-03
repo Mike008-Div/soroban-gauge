@@ -1,0 +1,57 @@
+name: Bug report
+description: soroban-gauge did something wrong, crashed, or measured something it should not have
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The module you pick below is added as a `module:*` label automatically.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which part of soroban-gauge? See the ownership map in CONTRIBUTING.md.
+      options:
+        - "module:core — gauge.toml, report format, errors, CLI (crates/core, src/)"
+        - "module:spec — contract interface, argument conversion, init (crates/spec)"
+        - "module:runner — in-process host, accounts, metering (crates/runner)"
+        - "module:report — table / markdown / json output (crates/report)"
+        - "module:diff — comparing reports, budgets (crates/diff)"
+        - "module:dx — docs, examples, fixtures, CI (docs/, examples/, .github/)"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the full command and its output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: gauge.toml (the relevant part)
+      render: toml
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - soroban-gauge --version:
+        - OS:
+        - Contract built with soroban-sdk version:
+  - type: checkboxes
+    id: conduct
+    attributes:
+      label: Code of Conduct
+      options:
+        - label: I agree to follow this project's [Code of Conduct](https://github.com/soroban-forge-labs/soroban-gauge/blob/main/CODE_OF_CONDUCT.md).
+          required: true

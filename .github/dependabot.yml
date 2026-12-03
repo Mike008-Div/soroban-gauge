@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # soroban-sdk is pinned on purpose: a bump changes the cost model and
+      # needs SDK_VERSION, the fixture and docs updated together.
+      - dependency-name: soroban-sdk
+      - dependency-name: soroban-spec
+      - dependency-name: stellar-xdr
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

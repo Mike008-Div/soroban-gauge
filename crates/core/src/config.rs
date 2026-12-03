@@ -1,0 +1,244 @@
+//! `gauge.toml`: which contract to load and which calls to measure.
+//!
+//! The full reference is `docs/gauge-toml.md`. A minimal file:
+//!
+//! ```toml
+//! [contract]
+//! wasm = "target/wasm32v1-none/release/counter.wasm"
+//! constructor = { admin = "@admin" }
+//!
+//! [[scenario]]
+//! name = "increment"
+//! fn = "increment"
+//! args = { user = "@alice", by = 1 }
+//! ```
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{GaugeError, Result};
+
+/// Default file name looked up when `--config` is not given.
+pub const DEFAULT_CONFIG_FILE: &str = "gauge.toml";
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GaugeConfig {
+    pub contract: ContractConfig,
+    /// Default regression budget applied by `diff`.
+    #[serde(default)]
+    pub budget: Budget,
+    #[serde(default, rename = "scenario")]
+    pub scenarios: Vec<Scenario>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ContractConfig {
+    /// Path to the contract wasm, relative to the config file.
+    pub wasm: PathBuf,
+    /// Constructor arguments, by parameter name (or positionally as an array).
+    #[serde(default)]
+    pub constructor: Option<toml::Value>,
+}
+
+/// How much a metric may grow between a baseline and a new report before
+/// `diff` fails. Percentages are of the baseline value.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    /// Applies to every metric without its own entry in `metrics`.
+    #[serde(default = "Budget::default_max_increase_pct")]
+    pub max_increase_pct: f64,
+    /// Per-metric overrides, keyed by metric name (see `Resources::METRICS`).
+    #[serde(default)]
+    pub metrics: BTreeMap<String, f64>,
+}
+
+impl Budget {
+    fn default_max_increase_pct() -> f64 {
+        5.0
+    }
+
+    /// Allowed increase for `metric`, in percent.
+    pub fn allowed_pct(&self, metric: &str) -> f64 {
+        self.metrics
+            .get(metric)
+            .copied()
+            .unwrap_or(self.max_increase_pct)
+    }
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            max_increase_pct: Self::default_max_increase_pct(),
+            metrics: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Scenario {
+    /// Unique name; it is the key `diff` matches reports on.
+    pub name: String,
+    /// Function to measure.
+    #[serde(rename = "fn")]
+    pub function: String,
+    /// Arguments, by parameter name (table) or positionally (array).
+    #[serde(default)]
+    pub args: Option<toml::Value>,
+    /// Calls made before the measured one, in order. They are not measured.
+    #[serde(default)]
+    pub setup: Vec<Step>,
+    /// Absolute ceilings checked by `run`.
+    #[serde(default)]
+    pub limits: Limits,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    #[serde(rename = "fn")]
+    pub function: String,
+    #[serde(default)]
+    pub args: Option<toml::Value>,
+}
+
+/// Absolute per-scenario ceilings. Any metric left out is unchecked.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    pub instructions: Option<i64>,
+    pub mem_bytes: Option<i64>,
+    pub write_bytes: Option<u32>,
+    pub fee_total: Option<i64>,
+}
+
+impl GaugeConfig {
+    /// Parses `text`; `path` is only used in error messages.
+    pub fn parse(text: &str, path: &Path) -> Result<Self> {
+        let config: GaugeConfig = toml::from_str(text).map_err(|e| GaugeError::Config {
+            path: path.to_path_buf(),
+            message: e.to_string(),
+        })?;
+        config.validate(path)?;
+        Ok(config)
+    }
+
+    /// Reads and parses the file at `path`.
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).map_err(|source| GaugeError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Self::parse(&text, path)
+    }
+
+    /// The wasm path resolved against the directory holding `config_path`.
+    pub fn wasm_path(&self, config_path: &Path) -> PathBuf {
+        match config_path.parent() {
+            Some(dir) if self.contract.wasm.is_relative() => dir.join(&self.contract.wasm),
+            _ => self.contract.wasm.clone(),
+        }
+    }
+
+    fn validate(&self, path: &Path) -> Result<()> {
+        let err = |message: String| GaugeError::Config {
+            path: path.to_path_buf(),
+            message,
+        };
+        if self.scenarios.is_empty() {
+            return Err(err("no [[scenario]] entries".into()));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for s in &self.scenarios {
+            if s.name.trim().is_empty() {
+                return Err(err("a scenario has an empty name".into()));
+            }
+            if !seen.insert(s.name.as_str()) {
+                return Err(err(format!("duplicate scenario name `{}`", s.name)));
+            }
+        }
+        if self.budget.max_increase_pct < 0.0 {
+            return Err(err("budget.max_increase_pct must not be negative".into()));
+        }
+        for (metric, pct) in &self.budget.metrics {
+            if !crate::report::Resources::METRICS.contains(&metric.as_str())
+                && metric != "fee_total"
+            {
+                return Err(err(format!("unknown budget metric `{metric}`")));
+            }
+            if *pct < 0.0 {
+                return Err(err(format!("budget for `{metric}` must not be negative")));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINIMAL: &str = r#"
+[contract]
+wasm = "counter.wasm"
+
+[[scenario]]
+name = "increment"
+fn = "increment"
+args = { user = "@alice", by = 1 }
+"#;
+
+    #[test]
+    fn parses_minimal_config_with_defaults() {
+        let c = GaugeConfig::parse(MINIMAL, Path::new("gauge.toml")).unwrap();
+        assert_eq!(c.scenarios.len(), 1);
+        assert_eq!(c.scenarios[0].function, "increment");
+        assert_eq!(c.budget.max_increase_pct, 5.0);
+        assert!(c.scenarios[0].setup.is_empty());
+    }
+
+    #[test]
+    fn rejects_duplicate_scenario_names() {
+        let text = format!("{MINIMAL}\n[[scenario]]\nname = \"increment\"\nfn = \"get\"\n");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("duplicate scenario name"), "{e}");
+    }
+
+    #[test]
+    fn rejects_unknown_keys() {
+        let text = MINIMAL.replace("[contract]", "[contract]\nwsam = 1");
+        assert!(GaugeConfig::parse(&text, Path::new("g.toml")).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_budget_metric() {
+        let text = format!("{MINIMAL}\n[budget.metrics]\ninstrctions = 2.0\n");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("unknown budget metric"), "{e}");
+    }
+
+    #[test]
+    fn per_metric_budget_overrides_default() {
+        let text = format!(
+            "{MINIMAL}\n[budget]\nmax_increase_pct = 3.0\n[budget.metrics]\nwrite_bytes = 0.0\n"
+        );
+        let c = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap();
+        assert_eq!(c.budget.allowed_pct("write_bytes"), 0.0);
+        assert_eq!(c.budget.allowed_pct("instructions"), 3.0);
+    }
+
+    #[test]
+    fn wasm_path_is_relative_to_config() {
+        let c = GaugeConfig::parse(MINIMAL, Path::new("gauge.toml")).unwrap();
+        assert_eq!(
+            c.wasm_path(Path::new("contracts/a/gauge.toml")),
+            PathBuf::from("contracts/a/counter.wasm")
+        );
+    }
+}

@@ -1,0 +1,41 @@
+# Checks that the committed fixtures/*.wasm were really built from examples/.
+# A rebuilt wasm may differ byte-for-byte between toolchains, so this compares
+# the exported interface (soroban-gauge list) instead of the bytes.
+name: fixtures
+
+on:
+  pull_request:
+    paths: ["examples/**", "fixtures/**", "scripts/build-fixtures.sh"]
+  push:
+    branches: [main]
+    paths: ["examples/**", "fixtures/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: fixtures match examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: cargo-bins/cargo-binstall@main
+      - name: Install stellar-cli
+        run: cargo binstall --no-confirm stellar-cli
+      - name: Build soroban-gauge
+        run: cargo build --release --locked
+      - name: Interface of committed fixtures
+        run: for f in fixtures/*.wasm; do ./target/release/soroban-gauge list "$f"; done > committed.txt
+      - name: Rebuild fixtures
+        run: ./scripts/build-fixtures.sh
+      - name: Interface of rebuilt fixtures
+        run: for f in fixtures/*.wasm; do ./target/release/soroban-gauge list "$f"; done > rebuilt.txt
+      - name: Compare
+        run: diff -u committed.txt rebuilt.txt

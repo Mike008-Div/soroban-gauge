@@ -1,0 +1,63 @@
+# Dogfooding: measure the example contract on this PR and on the base branch,
+# post the cost diff to the job summary, fail on a regression.
+#
+# Uses the committed fixtures/counter.wasm from each side, so no stellar-cli is
+# needed here (fixtures.yml checks the fixture matches examples/counter).
+# Copy this for your own contract: see docs/ci.md.
+name: gauge
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CONFIG: examples/counter/gauge.toml
+  WASM: fixtures/counter.wasm
+
+jobs:
+  measure:
+    name: measure and diff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - name: Build soroban-gauge
+        run: cargo build --release --locked
+      - name: Measure this commit
+        run: ./target/release/soroban-gauge run -c "$CONFIG" --wasm "$WASM" -o head.json -f markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Measure the base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA:$WASM" 2>/dev/null; then
+            git show "$BASE_SHA:$WASM" > base.wasm
+            # The PR's config, so new scenarios show up as new. A scenario the
+            # base contract cannot run is reported as failed, not compared.
+            ./target/release/soroban-gauge run -c "$CONFIG" --wasm base.wasm -o base.json -f json > /dev/null || true
+          fi
+      - name: Diff
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ ! -f base.json ]; then
+            echo "No base measurement (fixture not on the base branch)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          set +e
+          ./target/release/soroban-gauge diff base.json head.json -c "$CONFIG" -f markdown > diff.md
+          code=$?
+          cat diff.md >> "$GITHUB_STEP_SUMMARY"
+          cat diff.md
+          exit $code
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gauge-reports
+          path: "*.json"

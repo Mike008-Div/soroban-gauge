@@ -1,0 +1,12 @@
+[package]
+name = "soroban-gauge-report"
+description = "Renders soroban-gauge reports and diffs as terminal tables, Markdown and JSON"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+soroban-gauge-core = { path = "../core" }
+serde_json.workspace = true

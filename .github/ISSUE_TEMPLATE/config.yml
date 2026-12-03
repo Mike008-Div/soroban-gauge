@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Contributing guide
+    url: https://github.com/soroban-forge-labs/soroban-gauge/blob/main/CONTRIBUTING.md
+    about: Module ownership map, setup, and how to claim an issue.
+  - name: Security vulnerability
+    url: https://github.com/soroban-forge-labs/soroban-gauge/security/advisories/new
+    about: Please report security problems privately.
+  - name: Stellar developer docs
+    url: https://developers.stellar.org
+    about: Questions about Soroban or stellar-cli itself.
