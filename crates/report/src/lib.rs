@@ -171,6 +171,7 @@ mod tests {
                         ..Default::default()
                     }),
                     limit_violations: vec![],
+                    ..Default::default()
                 },
                 ScenarioResult {
                     name: "broken".into(),
@@ -180,6 +181,7 @@ mod tests {
                     resources: None,
                     fee: None,
                     limit_violations: vec![],
+                    ..Default::default()
                 },
             ],
         }

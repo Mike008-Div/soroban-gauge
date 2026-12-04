@@ -72,14 +72,26 @@ pub fn run(config: &GaugeConfig, wasm: &[u8], opts: &RunOptions) -> Report {
 }
 
 fn failed(s: &Scenario, error: String) -> ScenarioResult {
+    let (error, error_details) = split_first_line(&error);
     ScenarioResult {
         name: s.name.clone(),
         function: s.function.clone(),
         status: Status::Failed,
         error: Some(error),
-        resources: None,
-        fee: None,
-        limit_violations: vec![],
+        error_details,
+        ..Default::default()
+    }
+}
+
+/// First non-empty line of `message`, and the rest (if any) for
+/// `error_details`. Host panics can carry dozens of lines of diagnostics.
+fn split_first_line(message: &str) -> (String, Option<String>) {
+    let trimmed = message.trim();
+    match trimmed.split_once('\n') {
+        Some((first, rest)) if !rest.trim().is_empty() => {
+            (first.trim_end().to_string(), Some(rest.trim().to_string()))
+        }
+        _ => (trimmed.to_string(), None),
     }
 }
 
@@ -110,6 +122,7 @@ fn run_scenario(
                 resources: Some(resources),
                 fee: Some(fee),
                 limit_violations,
+                ..Default::default()
             }
         }
         Ok(Err(e)) => failed(s, e),

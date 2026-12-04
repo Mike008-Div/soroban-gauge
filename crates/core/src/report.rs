@@ -34,15 +34,19 @@ pub struct WasmInfo {
     pub size_bytes: u64,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct ScenarioResult {
     pub name: String,
     #[serde(rename = "fn")]
     pub function: String,
     pub status: Status,
-    /// Present when `status` is `failed`.
+    /// Present when `status` is `failed`: the first line of the error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The rest of a multi-line error (host diagnostics, panic payloads).
+    /// Only in JSON, so tables and PR comments stay one line per failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_details: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<Resources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,9 +56,10 @@ pub struct ScenarioResult {
     pub limit_violations: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
+    #[default]
     Ok,
     Failed,
 }
@@ -208,6 +213,7 @@ mod tests {
                     ..Default::default()
                 }),
                 limit_violations: vec![],
+                ..Default::default()
             }],
         }
     }

@@ -137,3 +137,19 @@ fn sdk_version_constant_matches_cargo_toml() {
         "update SDK_VERSION when bumping soroban-sdk"
     );
 }
+
+#[test]
+fn multi_line_errors_keep_the_first_line() {
+    assert_eq!(split_first_line("one line"), ("one line".to_string(), None));
+    assert_eq!(
+        split_first_line("host panicked: boom\n  event 1\n  event 2\n"),
+        (
+            "host panicked: boom".to_string(),
+            Some("event 1\n  event 2".to_string())
+        )
+    );
+    assert_eq!(
+        split_first_line("trailing\n\n"),
+        ("trailing".to_string(), None)
+    );
+}
