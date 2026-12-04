@@ -58,6 +58,18 @@ pub struct ScenarioResult {
     /// scenarios only: it varies between runs, so `diff` never compares it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elapsed_ms: Option<u64>,
+    /// Contract events the measured call emitted, in order. Explains a
+    /// change in `contract_events_size_bytes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
+}
+
+/// One emitted contract event, in short form.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Event {
+    /// Each topic: symbols and strings as text, numbers as decimals,
+    /// anything else by its type (`address`, `bytes`, `vec`, ...).
+    pub topics: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]

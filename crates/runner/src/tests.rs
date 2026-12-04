@@ -171,3 +171,18 @@ fn multi_line_errors_keep_the_first_line() {
         ("trailing".to_string(), None)
     );
 }
+
+#[test]
+fn records_events_of_the_measured_call_only() {
+    // The setup step also emits `Incremented`; only the measured call's
+    // event may be recorded.
+    let s = run_one(
+        "[[scenario]]\nname = \"inc\"\nfn = \"increment\"\nargs = { user = \"@alice\", by = 1 }\nsetup = [{ fn = \"increment\", args = { user = \"@alice\", by = 1 } }]\n",
+    );
+    assert_eq!(s.status, Status::Ok, "{:?}", s.error);
+    assert_eq!(s.events.len(), 1, "{:?}", s.events);
+    assert_eq!(s.events[0].topics, vec!["incremented", "address"]);
+
+    let read = run_one("[[scenario]]\nname = \"get\"\nfn = \"get\"\nargs = { user = \"@a\" }\n");
+    assert!(read.events.is_empty());
+}
