@@ -58,6 +58,8 @@
 - `error` is the first line of the failure. Multi-line errors (host panics
   with diagnostic events) put the rest in `error_details`, which only the
   JSON report carries.
+- `elapsed_ms` is how long the scenario took, setup included. It changes
+  from run to run, so `diff` ignores it; use it to find slow scenarios.
 - `limit_violations` appears when a `[scenario.limits]` ceiling was exceeded.
 - `format_version` changes only on breaking changes. `diff` refuses reports
   whose version it does not know.

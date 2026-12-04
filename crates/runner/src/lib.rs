@@ -108,10 +108,12 @@ fn run_scenario(
     // hook from printing a backtrace for an error we report anyway.
     let previous_hook = panic::take_hook();
     panic::set_hook(Box::new(|_| {}));
+    let started = std::time::Instant::now();
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| measure(config, spec, wasm, s, opts)));
+    let elapsed_ms = Some(started.elapsed().as_millis() as u64);
     panic::set_hook(previous_hook);
 
-    match outcome {
+    let result = match outcome {
         Ok(Ok((resources, fee))) => {
             let limit_violations = check_limits(&s.limits, &resources, &fee);
             ScenarioResult {
@@ -127,6 +129,10 @@ fn run_scenario(
         }
         Ok(Err(e)) => failed(s, e),
         Err(panic) => failed(s, format!("host panicked: {}", panic_message(&panic))),
+    };
+    ScenarioResult {
+        elapsed_ms,
+        ..result
     }
 }
 

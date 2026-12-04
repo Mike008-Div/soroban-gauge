@@ -39,9 +39,27 @@ fn measures_a_call() {
 fn measurements_are_deterministic() {
     let sc =
         "[[scenario]]\nname = \"inc\"\nfn = \"increment\"\nargs = { user = \"@alice\", by = 1 }\n";
-    let a = run(&config(sc), &wasm(), &RunOptions::default());
-    let b = run(&config(sc), &wasm(), &RunOptions::default());
+    let mut a = run(&config(sc), &wasm(), &RunOptions::default());
+    let mut b = run(&config(sc), &wasm(), &RunOptions::default());
+    // Wall-clock time is the one field allowed to differ.
+    for r in [&mut a, &mut b] {
+        for s in &mut r.scenarios {
+            s.elapsed_ms = None;
+        }
+    }
     assert_eq!(a, b);
+}
+
+#[test]
+fn every_scenario_is_timed_but_not_compared() {
+    let r = run(
+        &config("[[scenario]]\nname = \"a\"\nfn = \"admin\"\n[[scenario]]\nname = \"bad\"\nfn = \"nope\"\n"),
+        &wasm(),
+        &RunOptions::default(),
+    );
+    assert!(r.scenarios.iter().all(|s| s.elapsed_ms.is_some()));
+    // diff reads metrics through Report::metric, which does not know it.
+    assert_eq!(r.metric("a", "elapsed_ms"), None);
 }
 
 #[test]

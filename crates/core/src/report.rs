@@ -54,6 +54,10 @@ pub struct ScenarioResult {
     /// Limits from gauge.toml this scenario exceeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limit_violations: Vec<String>,
+    /// Wall-clock time the scenario took (setup included). For finding slow
+    /// scenarios only: it varies between runs, so `diff` never compares it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
