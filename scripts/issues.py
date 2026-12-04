@@ -338,7 +338,7 @@ def render_md():
     lines = [
         "# Issues",
         "",
-        f"{len(ISSUES)} scoped issues, grouped by module and tagged **trivial** / **medium** /",
+        f"{len(ISSUES) + len(ISSUES2)} scoped issues (round one #{FIRST}–#{FIRST + len(ISSUES) - 1}, round two #{FIRST2}–#{FIRST2 + len(ISSUES2) - 1}), grouped by module and tagged **trivial** / **medium** /",
         "**high** by implementation effort, not by importance.",
         "",
         "Every issue says what is true today, what to change, and how you know it is",
