@@ -103,6 +103,31 @@ re-run everything afterwards.
 - No new dependencies without a sentence in the PR on why. Dependency-light is
   a goal: the table renderer is hand-written on purpose.
 
+## Adding a new metric
+
+A metric crosses four modules. Do the steps in this order and each one
+compiles on its own:
+
+1. **core** (`crates/core/src/report.rs`): add the field to `Resources`, add
+   its name to `Resources::METRICS` (that array's length is part of its
+   type), and add an arm to `Resources::get`. Adding a field is not a
+   breaking report change; see "The interfaces" above.
+   `every_metric_name_resolves` fails if the name and `get` disagree.
+2. **runner** (`crates/runner/src/lib.rs`): fill the field in `measure()`
+   from `env.cost_estimate()`. If the value is not in `InvocationResources`,
+   say in the PR where it comes from and how you verified it.
+3. **report** (`crates/report/src/lib.rs`): only if it deserves a column in
+   the default table, add it to `COLUMNS` and to `rows()` in the same
+   position. JSON output includes it automatically.
+4. **diff**: nothing to do. `compared_metrics()` reads `Resources::METRICS`,
+   and `[budget.metrics]` validation accepts every name in it.
+5. **docs**: a row in `docs/metrics.md` (what it means and whether it affects
+   the fee) and the example in `docs/report-format.md`.
+6. **CHANGELOG.md**: an `Added` entry.
+
+Tests: assert relationships, not exact values (see "Tests" above). For
+example, "a call that writes more has a larger value".
+
 ## Pull requests
 
 1. Branch from `main`.
