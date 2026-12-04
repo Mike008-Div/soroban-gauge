@@ -49,6 +49,59 @@ fn looks_like_strkey(s: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || ('2'..='7').contains(&c))
 }
 
+/// CRC16-XModem, the checksum strkeys end with.
+fn crc16_xmodem(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0;
+    for &b in data {
+        crc ^= (b as u16) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x1021
+            } else {
+                crc << 1
+            };
+        }
+    }
+    crc
+}
+
+/// Checks the version byte and checksum of a G/C strkey, so a typo is
+/// reported clearly instead of making `Address::from_str` panic.
+fn check_strkey(s: &str) -> Result<(), String> {
+    let mut bits: u64 = 0;
+    let mut nbits = 0;
+    let mut bytes = Vec::with_capacity(35);
+    for c in s.chars() {
+        let v = match c {
+            'A'..='Z' => c as u64 - 'A' as u64,
+            '2'..='7' => c as u64 - '2' as u64 + 26,
+            _ => return Err(format!("invalid strkey `{s}`: bad character `{c}`")),
+        };
+        bits = (bits << 5) | v;
+        nbits += 5;
+        if nbits >= 8 {
+            nbits -= 8;
+            bytes.push((bits >> nbits) as u8);
+            bits &= (1 << nbits) - 1;
+        }
+    }
+    if bytes.len() != 35 {
+        return Err(format!("invalid strkey `{s}`: wrong length"));
+    }
+    let expected_version = match s.as_bytes()[0] {
+        b'G' => 6 << 3,
+        _ => 2 << 3,
+    };
+    if bytes[0] != expected_version {
+        return Err(format!("invalid strkey `{s}`: bad version byte"));
+    }
+    let crc = crc16_xmodem(&bytes[..33]);
+    if bytes[33..] != crc.to_le_bytes() {
+        return Err(format!("invalid strkey `{s}`: bad checksum"));
+    }
+    Ok(())
+}
+
 impl AddressResolver for Accounts<'_> {
     fn resolve(&mut self, literal: &str) -> Result<ScAddress, String> {
         let addr = if literal == "@self" {
@@ -65,6 +118,7 @@ impl AddressResolver for Accounts<'_> {
                 .or_insert_with(|| Address::generate(env))
                 .clone()
         } else if looks_like_strkey(literal) {
+            check_strkey(literal)?;
             Address::from_str(self.env, literal)
         } else {
             return Err(format!(
@@ -72,5 +126,38 @@ impl AddressResolver for Accounts<'_> {
             ));
         };
         self.to_sc(&addr)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The native asset contract on testnet: a real, valid strkey.
+    const NATIVE_TESTNET: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
+    #[test]
+    fn accepts_a_valid_strkey() {
+        assert_eq!(check_strkey(NATIVE_TESTNET), Ok(()));
+        let env = Env::default();
+        let mut a = Accounts::new(&env);
+        assert!(a.resolve(NATIVE_TESTNET).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_bad_checksum_without_panicking() {
+        // Change one character: still 56 base32 characters, wrong checksum.
+        let mut bad = NATIVE_TESTNET.to_string();
+        bad.replace_range(10..11, if &bad[10..11] == "A" { "B" } else { "A" });
+        let env = Env::default();
+        let mut a = Accounts::new(&env);
+        let e = a.resolve(&bad).unwrap_err();
+        assert!(e.contains("bad checksum"), "{e}");
+    }
+
+    #[test]
+    fn rejects_a_g_prefix_on_contract_bytes() {
+        let bad = format!("G{}", &NATIVE_TESTNET[1..]);
+        assert!(check_strkey(&bad).is_err());
     }
 }
