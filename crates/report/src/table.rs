@@ -35,6 +35,25 @@ pub fn display_width(s: &str) -> usize {
     s.chars().map(char_width).sum()
 }
 
+/// `cell` with Markdown and HTML special characters escaped, so a scenario
+/// name renders as text in a PR comment instead of as formatting or tags.
+pub fn escape_markdown(cell: &str) -> String {
+    let mut out = String::with_capacity(cell.len());
+    for c in cell.chars() {
+        match c {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '\\' | '|' | '`' | '*' | '_' | '[' | ']' | '~' | '#' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// `row` padded with empty cells or truncated to exactly `width` cells.
 fn fit(mut row: Vec<String>, width: usize) -> Vec<String> {
     row.resize(width, String::new());
@@ -100,7 +119,7 @@ impl Table {
     }
 
     pub fn render_markdown(&self) -> String {
-        let esc = |c: &String| c.replace('|', "\\|");
+        let esc = |c: &String| escape_markdown(c);
         let mut out = format!(
             "| {} |\n",
             self.header.iter().map(esc).collect::<Vec<_>>().join(" | ")
@@ -170,6 +189,16 @@ mod tests {
     #[should_panic(expected = "row width must match header")]
     fn wrong_width_panics_in_debug_builds() {
         Table::new(vec!["a".into(), "b".into()]).push(vec!["x".into()]);
+    }
+
+    #[test]
+    fn escapes_markdown_and_html() {
+        assert_eq!(escape_markdown("<b>*x*</b>"), r"&lt;b&gt;\*x\*&lt;/b&gt;");
+        assert_eq!(escape_markdown("a_b `c` [d]"), r"a\_b \`c\` \[d\]");
+        assert_eq!(escape_markdown("1,204,331"), "1,204,331");
+        let mut t = Table::new(vec!["name".into()]);
+        t.push(vec!["<script>".into()]);
+        assert!(!t.render_markdown().contains("<script>"));
     }
 
     #[test]
