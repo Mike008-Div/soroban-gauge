@@ -6,6 +6,35 @@ pub struct Table {
     rows: Vec<Vec<String>>,
 }
 
+/// Terminal columns `c` occupies: 0 for combining marks and zero-width
+/// characters, 2 for East Asian wide/fullwidth characters and emoji, 1 for
+/// everything else. A small table instead of a dependency; it covers the
+/// ranges that show up in scenario names.
+fn char_width(c: char) -> usize {
+    let cp = c as u32;
+    let zero = matches!(cp,
+        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF
+        | 0xFE00..=0xFE0F | 0xFE20..=0xFE2F | 0x200B..=0x200F | 0x2060..=0x2064);
+    if zero {
+        return 0;
+    }
+    let wide = matches!(cp,
+        0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF | 0xA000..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6
+        | 0x1F300..=0x1F64F | 0x1F680..=0x1F6FF | 0x1F900..=0x1FAFF | 0x20000..=0x3FFFD);
+    if wide {
+        2
+    } else {
+        1
+    }
+}
+
+/// Display width of `s` in terminal columns.
+pub fn display_width(s: &str) -> usize {
+    s.chars().map(char_width).sum()
+}
+
 /// `row` padded with empty cells or truncated to exactly `width` cells.
 fn fit(mut row: Vec<String>, width: usize) -> Vec<String> {
     row.resize(width, String::new());
@@ -33,7 +62,7 @@ impl Table {
             .map(|i| {
                 std::iter::once(&self.header[i])
                     .chain(self.rows.iter().map(|r| &r[i]))
-                    .map(|c| c.chars().count())
+                    .map(|c| display_width(c))
                     .max()
                     .unwrap_or(0)
             })
@@ -46,10 +75,13 @@ impl Table {
             .zip(widths)
             .enumerate()
             .map(|(i, (c, w))| {
+                // `format!` pads by char count, which is wrong for wide
+                // characters, so pad by display width by hand.
+                let pad = " ".repeat(w.saturating_sub(display_width(c)));
                 if i == 0 {
-                    format!("{c:<w$}")
+                    format!("{c}{pad}")
                 } else {
-                    format!("{c:>w$}")
+                    format!("{pad}{c}")
                 }
             })
             .collect::<Vec<_>>()
@@ -103,6 +135,25 @@ mod tests {
             t.render_plain(),
             "name        n\na       1,000\nlonger      5\n"
         );
+    }
+
+    #[test]
+    fn measures_display_width() {
+        assert_eq!(display_width("abc"), 3);
+        assert_eq!(display_width("测试"), 4);
+        assert_eq!(display_width("🚀"), 2);
+        assert_eq!(display_width("e\u{301}"), 1); // e + combining acute
+    }
+
+    #[test]
+    fn wide_names_keep_columns_aligned() {
+        let mut t = Table::new(vec!["name".into(), "n".into()]);
+        t.push(vec!["测试".into(), "1".into()]);
+        t.push(vec!["🚀 go".into(), "22".into()]);
+        t.push(vec!["plain".into(), "333".into()]);
+        let out = t.render_plain();
+        let widths: Vec<usize> = out.lines().map(display_width).collect();
+        assert!(widths.iter().all(|w| *w == widths[0]), "{out}\n{widths:?}");
     }
 
     #[test]
