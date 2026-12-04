@@ -121,6 +121,11 @@ re-run everything afterwards.
 
 ## Picking up work
 
+ISSUES.md is generated: edit `scripts/issues.py` (round one) or
+`scripts/issues_round2.py` (round two), then run
+`(cd scripts && python3 -B issues.py md) > ISSUES.md`. CI fails if the two
+disagree.
+
 [ISSUES.md](ISSUES.md) lists scoped issues per module, tagged **trivial** /
 **medium** / **high** by implementation effort. Every one is also a GitHub
 issue with the same number.
