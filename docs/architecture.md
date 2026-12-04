@@ -33,7 +33,8 @@ gauge.toml ──▶ core ──▶ spec ──▶ runner ──▶ Report (JSON
 **diff** loads two JSON reports, matches scenarios by name and compares every
 metric in `fee_total` + `Resources::METRICS`. A metric is over budget when it
 grows by more than `budget.allowed_pct(metric)` percent, or grows from zero.
-The binary exits 1 if anything is over budget.
+A scenario that passed in the baseline and fails in the new report is also a
+regression. The binary exits 1 on any regression.
 
 ## Why the dependency graph is this shape
 

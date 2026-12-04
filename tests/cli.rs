@@ -194,3 +194,73 @@ fn init_writes_a_config_that_runs() {
         .unwrap();
     assert_eq!(again.status.code(), Some(2));
 }
+
+#[test]
+fn init_resolves_wasm_from_another_directory() {
+    // `init target/x.wasm -o conf/gauge.toml` must write a path that works
+    // relative to conf/, not to the directory init was run from.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("target")).unwrap();
+    std::fs::create_dir_all(dir.path().join("conf")).unwrap();
+    std::fs::copy(fixture(), dir.path().join("target/counter.wasm")).unwrap();
+    let o = bin()
+        .current_dir(dir.path())
+        .args(["init", "target/counter.wasm", "-o", "conf/gauge.toml"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let text = std::fs::read_to_string(dir.path().join("conf/gauge.toml")).unwrap();
+    assert!(text.contains("wasm = \"../target/counter.wasm\""), "{text}");
+    let o = bin()
+        .current_dir(dir.path())
+        .args(["run", "-c", "conf/gauge.toml"])
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+#[test]
+fn write_errors_say_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path(), INCREMENT);
+    let o = bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("-o")
+        .arg(dir.path().join("missing-dir/report.json"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("writing"), "{err}");
+}
+
+#[test]
+fn max_increase_must_be_finite() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path(), INCREMENT);
+    let base = dir.path().join("base.json");
+    assert!(bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("-o")
+        .arg(&base)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let o = bin()
+        .arg("diff")
+        .arg(&base)
+        .arg(&base)
+        .args(["--max-increase", "NaN"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
+}

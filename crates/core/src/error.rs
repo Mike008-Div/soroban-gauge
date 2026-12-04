@@ -10,6 +10,12 @@ pub enum GaugeError {
         source: std::io::Error,
     },
 
+    #[error("writing {path}: {source}")]
+    Write {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+
     #[error("invalid config {path}: {message}")]
     Config { path: PathBuf, message: String },
 

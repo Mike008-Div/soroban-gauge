@@ -331,7 +331,22 @@ fn udt(
                 .find(|c| c.name.to_utf8_string_lossy() == *case)
                 .map(|c| ScVal::U32(c.value))
                 .ok_or_else(|| format!("{name} has no case `{case}`")),
-            other => Ok(ScVal::U32(int(other)?)),
+            other => {
+                let n: u32 = int(other)?;
+                if e.cases.iter().any(|c| c.value == n) {
+                    Ok(ScVal::U32(n))
+                } else {
+                    let cases: Vec<String> = e
+                        .cases
+                        .iter()
+                        .map(|c| format!("{} = {}", c.name.to_utf8_string_lossy(), c.value))
+                        .collect();
+                    Err(format!(
+                        "{n} is not a case of {name} (cases: {})",
+                        cases.join(", ")
+                    ))
+                }
+            }
         };
     }
 
@@ -517,6 +532,30 @@ mod tests {
         let ty = ScSpecTypeDef::BytesN(stellar_xdr::ScSpecTypeBytesN { n: 2 });
         assert!(value(&s, &ty, &parse("\"0xabcd\""), &mut Fake(vec![])).is_ok());
         assert!(value(&s, &ty, &parse("\"abcdef\""), &mut Fake(vec![])).is_err());
+    }
+
+    #[test]
+    fn enum_integers_must_be_cases() {
+        let s = crate::tests::synthetic();
+        let ok = s
+            .args("paint", Some(&parse("{ color = 2 }")), &mut Fake(vec![]))
+            .unwrap();
+        assert_eq!(ok, vec![ScVal::U32(2)]);
+        let by_name = s
+            .args(
+                "paint",
+                Some(&parse("{ color = \"Blue\" }")),
+                &mut Fake(vec![]),
+            )
+            .unwrap();
+        assert_eq!(by_name, vec![ScVal::U32(2)]);
+        let e = s
+            .args("paint", Some(&parse("{ color = 1 }")), &mut Fake(vec![]))
+            .unwrap_err();
+        assert!(
+            e.contains("1 is not a case of Color (cases: Red = 0, Blue = 2)"),
+            "{e}"
+        );
     }
 
     #[test]
