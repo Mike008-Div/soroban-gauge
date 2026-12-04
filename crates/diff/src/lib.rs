@@ -254,6 +254,7 @@ mod tests {
                         ..Default::default()
                     }),
                     limit_violations: vec![],
+                    ..Default::default()
                 })
                 .collect(),
         }

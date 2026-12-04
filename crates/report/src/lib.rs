@@ -52,7 +52,7 @@ const COLUMNS: [&str; 8] = [
     "scenario",
     "instructions",
     "mem bytes",
-    "reads",
+    "entries read",
     "writes",
     "write bytes",
     "events bytes",
@@ -69,15 +69,29 @@ fn rows(report: &Report) -> Vec<Vec<String>> {
                 if !s.limit_violations.is_empty() {
                     name.push_str(" (over limit)");
                 }
+                // Limit violations read "<metric>: <actual> > limit <n>".
+                let over = |metric: &str| {
+                    s.limit_violations
+                        .iter()
+                        .any(|v| v.split(':').next() == Some(metric))
+                };
+                let cell = |metric: &str, value: i64| {
+                    let text = group(value);
+                    if over(metric) {
+                        format!("{text}{OVER_LIMIT_MARK}")
+                    } else {
+                        text
+                    }
+                };
                 vec![
                     name,
-                    group(r.instructions),
-                    group(r.mem_bytes),
+                    cell("instructions", r.instructions),
+                    cell("mem_bytes", r.mem_bytes),
                     group((r.disk_read_entries + r.memory_read_entries).into()),
                     group(r.write_entries.into()),
-                    group(r.write_bytes.into()),
+                    cell("write_bytes", r.write_bytes.into()),
                     group(r.contract_events_size_bytes.into()),
-                    group(f.total),
+                    cell("fee_total", f.total),
                 ]
             }
             _ => {
@@ -89,13 +103,28 @@ fn rows(report: &Report) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// Appended to a cell whose value exceeded the scenario's `[scenario.limits]`.
+const OVER_LIMIT_MARK: &str = "!";
+
+/// Explains the one column that is a sum, since only part of it is charged.
+const ENTRIES_READ_NOTE: &str =
+    "entries read = disk + in-memory ledger entries; only disk reads are charged";
+
 fn footer(report: &Report) -> Vec<String> {
-    let mut lines = vec![format!(
-        "wasm {} bytes, sha256 {}…, soroban-sdk {}",
-        group(report.wasm.size_bytes as i64),
-        &report.wasm.sha256[..report.wasm.sha256.len().min(12)],
-        report.sdk_version
-    )];
+    let mut lines = vec![
+        ENTRIES_READ_NOTE.to_string(),
+        format!(
+            "wasm {} bytes, sha256 {}…, soroban-sdk {}",
+            group(report.wasm.size_bytes as i64),
+            &report.wasm.sha256[..report.wasm.sha256.len().min(12)],
+            report.sdk_version
+        ),
+    ];
+    if report.limit_violations() > 0 {
+        lines.push(format!(
+            "{OVER_LIMIT_MARK} = over the scenario's limit in gauge.toml"
+        ));
+    }
     for s in &report.scenarios {
         if let Some(e) = &s.error {
             lines.push(format!("failed: {}: {e}", s.name));
@@ -171,6 +200,7 @@ mod tests {
                         ..Default::default()
                     }),
                     limit_violations: vec![],
+                    ..Default::default()
                 },
                 ScenarioResult {
                     name: "broken".into(),
@@ -180,6 +210,7 @@ mod tests {
                     resources: None,
                     fee: None,
                     limit_violations: vec![],
+                    ..Default::default()
                 },
             ],
         }
@@ -200,6 +231,26 @@ mod tests {
         assert!(out.contains("1,204,331"), "{out}");
         assert!(out.contains("broken (failed)"), "{out}");
         assert!(out.contains("failed: broken: boom"), "{out}");
+    }
+
+    #[test]
+    fn entries_read_column_is_explained() {
+        for f in [Format::Table, Format::Markdown] {
+            let out = render(&sample(), f);
+            assert!(out.contains("entries read"), "{out}");
+            assert!(out.contains("only disk reads are charged"), "{out}");
+        }
+    }
+
+    #[test]
+    fn marks_the_cell_that_exceeded_its_limit() {
+        let mut r = sample();
+        r.scenarios[0].limit_violations = vec!["instructions: 1204331 > limit 10".into()];
+        let out = render(&r, Format::Table);
+        assert!(out.contains("1,204,331!"), "{out}");
+        assert!(!out.contains("98,412!"), "{out}");
+        assert!(out.contains("! = over the scenario's limit"), "{out}");
+        assert!(!render(&sample(), Format::Table).contains("! = over"));
     }
 
     #[test]

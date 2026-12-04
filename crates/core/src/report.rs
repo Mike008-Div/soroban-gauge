@@ -34,15 +34,19 @@ pub struct WasmInfo {
     pub size_bytes: u64,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct ScenarioResult {
     pub name: String,
     #[serde(rename = "fn")]
     pub function: String,
     pub status: Status,
-    /// Present when `status` is `failed`.
+    /// Present when `status` is `failed`: the first line of the error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The rest of a multi-line error (host diagnostics, panic payloads).
+    /// Only in JSON, so tables and PR comments stay one line per failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_details: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<Resources>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,11 +54,28 @@ pub struct ScenarioResult {
     /// Limits from gauge.toml this scenario exceeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limit_violations: Vec<String>,
+    /// Wall-clock time the scenario took (setup included). For finding slow
+    /// scenarios only: it varies between runs, so `diff` never compares it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
+    /// Contract events the measured call emitted, in order. Explains a
+    /// change in `contract_events_size_bytes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+/// One emitted contract event, in short form.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Event {
+    /// Each topic: symbols and strings as text, numbers as decimals,
+    /// anything else by its type (`address`, `bytes`, `vec`, ...).
+    pub topics: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
+    #[default]
     Ok,
     Failed,
 }
@@ -208,6 +229,7 @@ mod tests {
                     ..Default::default()
                 }),
                 limit_violations: vec![],
+                ..Default::default()
             }],
         }
     }

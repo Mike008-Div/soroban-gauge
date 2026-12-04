@@ -55,6 +55,15 @@
 
 - `status` is `ok` or `failed`. Failed scenarios have `error` and no
   `resources`/`fee`; `diff` lists them as "not compared".
+- `error` is the first line of the failure. Multi-line errors (host panics
+  with diagnostic events) put the rest in `error_details`, which only the
+  JSON report carries.
+- `elapsed_ms` is how long the scenario took, setup included. It changes
+  from run to run, so `diff` ignores it; use it to find slow scenarios.
+- `events` lists the contract events the measured call emitted (not those
+  from setup steps), each as its topics in short form, e.g.
+  `{"topics": ["incremented", "address"]}`. Use it to see why
+  `contract_events_size_bytes` changed.
 - `limit_violations` appears when a `[scenario.limits]` ceiling was exceeded.
 - `format_version` changes only on breaking changes. `diff` refuses reports
   whose version it does not know.

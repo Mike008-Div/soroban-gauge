@@ -8,7 +8,7 @@ call (soroban-env-host's `InvocationResources`) and a fee estimate for them.
 | `instructions` | yes | Modelled CPU instructions. The main measure of compute. Mainnet limit per transaction: 400,000,000. |
 | `mem_bytes` | no | Modelled memory. Not charged, but capped (41,943,040 bytes per transaction on mainnet). |
 | `disk_read_entries` | yes | Ledger entries read from disk (archived/restored Soroban entries and classic entries). Usually 0 in this host. |
-| `memory_read_entries` | no | Live (in-memory) Soroban entries the call accessed. Shown with `disk_read_entries` as "reads" in the table. |
+| `memory_read_entries` | no | Live (in-memory) Soroban entries the call accessed. Added to `disk_read_entries` in the table's "entries read" column; only the disk part is charged. |
 | `write_entries` | yes | Ledger entries written. |
 | `disk_read_bytes` | yes | Bytes read from disk. |
 | `write_bytes` | yes | Bytes written to the ledger. Growth here usually means a new or bigger storage entry. |

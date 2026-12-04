@@ -39,9 +39,27 @@ fn measures_a_call() {
 fn measurements_are_deterministic() {
     let sc =
         "[[scenario]]\nname = \"inc\"\nfn = \"increment\"\nargs = { user = \"@alice\", by = 1 }\n";
-    let a = run(&config(sc), &wasm(), &RunOptions::default());
-    let b = run(&config(sc), &wasm(), &RunOptions::default());
+    let mut a = run(&config(sc), &wasm(), &RunOptions::default());
+    let mut b = run(&config(sc), &wasm(), &RunOptions::default());
+    // Wall-clock time is the one field allowed to differ.
+    for r in [&mut a, &mut b] {
+        for s in &mut r.scenarios {
+            s.elapsed_ms = None;
+        }
+    }
     assert_eq!(a, b);
+}
+
+#[test]
+fn every_scenario_is_timed_but_not_compared() {
+    let r = run(
+        &config("[[scenario]]\nname = \"a\"\nfn = \"admin\"\n[[scenario]]\nname = \"bad\"\nfn = \"nope\"\n"),
+        &wasm(),
+        &RunOptions::default(),
+    );
+    assert!(r.scenarios.iter().all(|s| s.elapsed_ms.is_some()));
+    // diff reads metrics through Report::metric, which does not know it.
+    assert_eq!(r.metric("a", "elapsed_ms"), None);
 }
 
 #[test]
@@ -136,4 +154,35 @@ fn sdk_version_constant_matches_cargo_toml() {
         manifest.contains(&format!("soroban-sdk = {{ version = \"={SDK_VERSION}\"")),
         "update SDK_VERSION when bumping soroban-sdk"
     );
+}
+
+#[test]
+fn multi_line_errors_keep_the_first_line() {
+    assert_eq!(split_first_line("one line"), ("one line".to_string(), None));
+    assert_eq!(
+        split_first_line("host panicked: boom\n  event 1\n  event 2\n"),
+        (
+            "host panicked: boom".to_string(),
+            Some("event 1\n  event 2".to_string())
+        )
+    );
+    assert_eq!(
+        split_first_line("trailing\n\n"),
+        ("trailing".to_string(), None)
+    );
+}
+
+#[test]
+fn records_events_of_the_measured_call_only() {
+    // The setup step also emits `Incremented`; only the measured call's
+    // event may be recorded.
+    let s = run_one(
+        "[[scenario]]\nname = \"inc\"\nfn = \"increment\"\nargs = { user = \"@alice\", by = 1 }\nsetup = [{ fn = \"increment\", args = { user = \"@alice\", by = 1 } }]\n",
+    );
+    assert_eq!(s.status, Status::Ok, "{:?}", s.error);
+    assert_eq!(s.events.len(), 1, "{:?}", s.events);
+    assert_eq!(s.events[0].topics, vec!["incremented", "address"]);
+
+    let read = run_one("[[scenario]]\nname = \"get\"\nfn = \"get\"\nargs = { user = \"@a\" }\n");
+    assert!(read.events.is_empty());
 }

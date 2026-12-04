@@ -18,7 +18,7 @@ use std::panic::{self, AssertUnwindSafe};
 use sha2::{Digest, Sha256};
 use soroban_gauge_core::report::WasmInfo;
 use soroban_gauge_core::{
-    Fee, GaugeConfig, Limits, Report, Resources, Scenario, ScenarioResult, Status,
+    Event, Fee, GaugeConfig, Limits, Report, Resources, Scenario, ScenarioResult, Status,
     REPORT_FORMAT_VERSION,
 };
 use soroban_gauge_spec::ContractSpec;
@@ -72,14 +72,26 @@ pub fn run(config: &GaugeConfig, wasm: &[u8], opts: &RunOptions) -> Report {
 }
 
 fn failed(s: &Scenario, error: String) -> ScenarioResult {
+    let (error, error_details) = split_first_line(&error);
     ScenarioResult {
         name: s.name.clone(),
         function: s.function.clone(),
         status: Status::Failed,
         error: Some(error),
-        resources: None,
-        fee: None,
-        limit_violations: vec![],
+        error_details,
+        ..Default::default()
+    }
+}
+
+/// First non-empty line of `message`, and the rest (if any) for
+/// `error_details`. Host panics can carry dozens of lines of diagnostics.
+fn split_first_line(message: &str) -> (String, Option<String>) {
+    let trimmed = message.trim();
+    match trimmed.split_once('\n') {
+        Some((first, rest)) if !rest.trim().is_empty() => {
+            (first.trim_end().to_string(), Some(rest.trim().to_string()))
+        }
+        _ => (trimmed.to_string(), None),
     }
 }
 
@@ -96,24 +108,32 @@ fn run_scenario(
     // hook from printing a backtrace for an error we report anyway.
     let previous_hook = panic::take_hook();
     panic::set_hook(Box::new(|_| {}));
+    let started = std::time::Instant::now();
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| measure(config, spec, wasm, s, opts)));
+    let elapsed_ms = Some(started.elapsed().as_millis() as u64);
     panic::set_hook(previous_hook);
 
-    match outcome {
-        Ok(Ok((resources, fee))) => {
-            let limit_violations = check_limits(&s.limits, &resources, &fee);
+    let result = match outcome {
+        Ok(Ok(m)) => {
+            let limit_violations = check_limits(&s.limits, &m.resources, &m.fee);
             ScenarioResult {
                 name: s.name.clone(),
                 function: s.function.clone(),
                 status: Status::Ok,
                 error: None,
-                resources: Some(resources),
-                fee: Some(fee),
+                resources: Some(m.resources),
+                fee: Some(m.fee),
                 limit_violations,
+                events: m.events,
+                ..Default::default()
             }
         }
         Ok(Err(e)) => failed(s, e),
         Err(panic) => failed(s, format!("host panicked: {}", panic_message(&panic))),
+    };
+    ScenarioResult {
+        elapsed_ms,
+        ..result
     }
 }
 
@@ -147,13 +167,56 @@ fn invoke(
     }
 }
 
+/// What one successful measurement produced.
+struct Measured {
+    resources: Resources,
+    fee: Fee,
+    events: Vec<Event>,
+}
+
+/// Short text for an event topic. Values are summarised, not dumped: the
+/// point is to recognise the event, and addresses differ per run anyway.
+fn topic_text(v: &soroban_sdk::xdr::ScVal) -> String {
+    use soroban_sdk::xdr::ScVal as V;
+    match v {
+        V::Symbol(s) => s.to_utf8_string_lossy(),
+        V::String(s) => s.to_utf8_string_lossy(),
+        V::Bool(b) => b.to_string(),
+        V::U32(n) => n.to_string(),
+        V::I32(n) => n.to_string(),
+        V::U64(n) => n.to_string(),
+        V::I64(n) => n.to_string(),
+        V::Address(_) => "address".into(),
+        V::Bytes(_) => "bytes".into(),
+        V::Vec(_) => "vec".into(),
+        V::Map(_) => "map".into(),
+        V::Void => "void".into(),
+        other => format!("{:?}", other.discriminant()).to_lowercase(),
+    }
+}
+
+fn events_of(env: &Env) -> Vec<Event> {
+    use soroban_sdk::testutils::Events as _;
+    use soroban_sdk::xdr::ContractEventBody;
+    env.events()
+        .all()
+        .events()
+        .iter()
+        .map(|e| match &e.body {
+            ContractEventBody::V0(b) => Event {
+                topics: b.topics.iter().map(topic_text).collect(),
+            },
+        })
+        .collect()
+}
+
 fn measure(
     config: &GaugeConfig,
     spec: &ContractSpec,
     wasm: &[u8],
     s: &Scenario,
     opts: &RunOptions,
-) -> Result<(Resources, Fee), String> {
+) -> Result<Measured, String> {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
     });
@@ -198,8 +261,10 @@ fn measure(
 
     let r = env.cost_estimate().resources();
     let f = env.cost_estimate().fee();
-    Ok((
-        Resources {
+    let events = events_of(&env);
+    Ok(Measured {
+        events,
+        resources: Resources {
             instructions: r.instructions,
             mem_bytes: r.mem_bytes,
             disk_read_entries: r.disk_read_entries,
@@ -213,7 +278,7 @@ fn measure(
             temporary_rent_ledger_bytes: r.temporary_rent_ledger_bytes,
             temporary_entry_rent_bumps: r.temporary_entry_rent_bumps,
         },
-        Fee {
+        fee: Fee {
             total: f.total,
             instructions: f.instructions,
             disk_read_entries: f.disk_read_entries,
@@ -224,7 +289,7 @@ fn measure(
             persistent_entry_rent: f.persistent_entry_rent,
             temporary_entry_rent: f.temporary_entry_rent,
         },
-    ))
+    })
 }
 
 /// Human-readable description of every limit in `limits` that was exceeded.
