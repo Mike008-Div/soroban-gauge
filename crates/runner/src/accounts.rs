@@ -13,6 +13,14 @@ use soroban_sdk::testutils::Address as _;
 use soroban_sdk::xdr::{ScAddress, ScVal};
 use soroban_sdk::{Address, Env, IntoVal, TryFromVal, Val};
 
+/// The contract has no address until `env.register` returns, and the
+/// constructor runs inside `register`, so `@self` cannot be resolved yet.
+const SELF_IN_CONSTRUCTOR: &str = "`@self` is not available in constructor arguments: \
+    the contract has no address until it is registered, and the constructor runs \
+    during registration. If the contract needs its own address, it can read it with \
+    `env.current_contract_address()`; to pass it explicitly, do it in a setup step \
+    after deployment";
+
 pub struct Accounts<'a> {
     env: &'a Env,
     named: BTreeMap<String, Address>,
@@ -105,9 +113,7 @@ fn check_strkey(s: &str) -> Result<(), String> {
 impl AddressResolver for Accounts<'_> {
     fn resolve(&mut self, literal: &str) -> Result<ScAddress, String> {
         let addr = if literal == "@self" {
-            self.contract
-                .clone()
-                .ok_or("`@self` is not available in constructor arguments")?
+            self.contract.clone().ok_or(SELF_IN_CONSTRUCTOR)?
         } else if let Some(name) = literal.strip_prefix('@') {
             if name.is_empty() {
                 return Err("`@` must be followed by a name".into());
@@ -153,6 +159,15 @@ mod tests {
         let mut a = Accounts::new(&env);
         let e = a.resolve(&bad).unwrap_err();
         assert!(e.contains("bad checksum"), "{e}");
+    }
+
+    #[test]
+    fn self_before_registration_explains_why() {
+        let env = Env::default();
+        let mut a = Accounts::new(&env);
+        let e = a.resolve("@self").unwrap_err();
+        assert!(e.contains("no address until it is registered"), "{e}");
+        assert!(e.contains("setup step"), "{e}");
     }
 
     #[test]
