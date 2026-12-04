@@ -72,7 +72,8 @@ Every suite runs against `fixtures/counter.wasm`, which is built from
 
 If you change `examples/counter`, rebuild the fixture with
 `./scripts/build-fixtures.sh` (needs [stellar-cli](https://developers.stellar.org/docs/tools/cli)
-v25.2+) and commit both. Several tests assert on the example's functions, so
+v25.2+) and commit both. The dev container (`.devcontainer/`, also used by
+Codespaces) installs stellar-cli and the `wasm32v1-none` target for you. Several tests assert on the example's functions, so
 re-run everything afterwards.
 
 ## Tests
