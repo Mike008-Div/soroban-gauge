@@ -62,6 +62,30 @@ impl Budget {
         5.0
     }
 
+    /// Checks every percentage is finite and non-negative and every metric
+    /// name is known. Shared by gauge.toml loading and `--max-increase`.
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        let check = |what: &str, pct: f64| {
+            if !pct.is_finite() {
+                Err(format!("{what} must be a finite number, got {pct}"))
+            } else if pct < 0.0 {
+                Err(format!("{what} must not be negative"))
+            } else {
+                Ok(())
+            }
+        };
+        check("budget.max_increase_pct", self.max_increase_pct)?;
+        for (metric, pct) in &self.metrics {
+            if !crate::report::Resources::METRICS.contains(&metric.as_str())
+                && metric != "fee_total"
+            {
+                return Err(format!("unknown budget metric `{metric}`"));
+            }
+            check(&format!("budget for `{metric}`"), *pct)?;
+        }
+        Ok(())
+    }
+
     /// Allowed increase for `metric`, in percent.
     pub fn allowed_pct(&self, metric: &str) -> f64 {
         self.metrics
@@ -162,20 +186,20 @@ impl GaugeConfig {
             if !seen.insert(s.name.as_str()) {
                 return Err(err(format!("duplicate scenario name `{}`", s.name)));
             }
-        }
-        if self.budget.max_increase_pct < 0.0 {
-            return Err(err("budget.max_increase_pct must not be negative".into()));
-        }
-        for (metric, pct) in &self.budget.metrics {
-            if !crate::report::Resources::METRICS.contains(&metric.as_str())
-                && metric != "fee_total"
-            {
-                return Err(err(format!("unknown budget metric `{metric}`")));
+            if s.function.trim().is_empty() {
+                return Err(err(format!("scenario `{}` has an empty `fn`", s.name)));
             }
-            if *pct < 0.0 {
-                return Err(err(format!("budget for `{metric}` must not be negative")));
+            for (i, step) in s.setup.iter().enumerate() {
+                if step.function.trim().is_empty() {
+                    return Err(err(format!(
+                        "scenario `{}`: setup step {} has an empty `fn`",
+                        s.name,
+                        i + 1
+                    )));
+                }
             }
         }
+        self.budget.validate().map_err(err)?;
         Ok(())
     }
 }
@@ -231,6 +255,42 @@ args = { user = "@alice", by = 1 }
         let c = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap();
         assert_eq!(c.budget.allowed_pct("write_bytes"), 0.0);
         assert_eq!(c.budget.allowed_pct("instructions"), 3.0);
+    }
+
+    #[test]
+    fn rejects_nan_and_infinite_budgets() {
+        for bad in ["nan", "inf", "-inf"] {
+            let text = format!("{MINIMAL}\n[budget]\nmax_increase_pct = {bad}\n");
+            let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+            assert!(e.to_string().contains("finite"), "{bad}: {e}");
+            let text = format!("{MINIMAL}\n[budget.metrics]\ninstructions = {bad}\n");
+            assert!(
+                GaugeConfig::parse(&text, Path::new("g.toml")).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn budget_validate_rejects_negative() {
+        let b = Budget {
+            max_increase_pct: -1.0,
+            ..Default::default()
+        };
+        assert!(b.validate().unwrap_err().contains("negative"));
+    }
+
+    #[test]
+    fn rejects_empty_function_names() {
+        let text = MINIMAL.replace("fn = \"increment\"", "fn = \"\"");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("empty `fn`"), "{e}");
+        let text = format!("{MINIMAL}setup = [{{ fn = \" \" }}]\n");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(
+            e.to_string().contains("setup step 1 has an empty `fn`"),
+            "{e}"
+        );
     }
 
     #[test]

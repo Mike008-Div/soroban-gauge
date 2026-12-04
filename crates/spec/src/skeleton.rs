@@ -7,7 +7,10 @@ use crate::ContractSpec;
 /// Placeholder TOML for a parameter of type `ty`. Every placeholder parses,
 /// so the generated file runs as is for simple contracts; the comment next
 /// to each scenario says which values to replace.
-fn placeholder(spec: &ContractSpec, ty: &ScSpecTypeDef, depth: usize) -> String {
+/// `name` is the parameter or field the value is for: Address placeholders
+/// use it, so `transfer(from, to, ..)` gets `@from` and `@to`, not one
+/// account sending to itself.
+fn placeholder(spec: &ContractSpec, ty: &ScSpecTypeDef, depth: usize, name: &str) -> String {
     use ScSpecTypeDef as T;
     if depth > 4 {
         return "\"TODO\"".into();
@@ -20,14 +23,18 @@ fn placeholder(spec: &ContractSpec, ty: &ScSpecTypeDef, depth: usize) -> String 
         T::String => "\"text\"".into(),
         T::Bytes => "\"0x00\"".into(),
         T::BytesN(n) => format!("\"0x{}\"", "00".repeat(n.n as usize)),
-        T::Address => "\"@alice\"".into(),
-        T::Option(o) => placeholder(spec, &o.value_type, depth + 1),
-        T::Vec(v) => format!("[{}]", placeholder(spec, &v.element_type, depth + 1)),
+        T::Address => format!("\"@{}\"", alias(name)),
+        T::Option(o) => placeholder(spec, &o.value_type, depth + 1, name),
+        T::Vec(v) => format!(
+            "[{}]",
+            placeholder(spec, &v.element_type, depth + 1, &format!("{name}0"))
+        ),
         T::Tuple(t) => format!(
             "[{}]",
             t.value_types
                 .iter()
-                .map(|t| placeholder(spec, t, depth + 1))
+                .enumerate()
+                .map(|(i, t)| placeholder(spec, t, depth + 1, &format!("{name}{i}")))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -42,7 +49,7 @@ fn placeholder(spec: &ContractSpec, ty: &ScSpecTypeDef, depth: usize) -> String 
                         .map(|f| format!(
                             "{} = {}",
                             f.name.to_utf8_string_lossy(),
-                            placeholder(spec, &f.type_, depth + 1)
+                            placeholder(spec, &f.type_, depth + 1, &f.name.to_utf8_string_lossy())
                         ))
                         .collect::<Vec<_>>()
                         .join(", ")
@@ -63,9 +70,23 @@ fn placeholder(spec: &ContractSpec, ty: &ScSpecTypeDef, depth: usize) -> String 
 fn args_table(spec: &ContractSpec, inputs: &[(String, ScSpecTypeDef)]) -> String {
     let parts: Vec<String> = inputs
         .iter()
-        .map(|(n, t)| format!("{n} = {}", placeholder(spec, t, 0)))
+        .map(|(n, t)| format!("{n} = {}", placeholder(spec, t, 0, n)))
         .collect();
     format!("{{ {} }}", parts.join(", "))
+}
+
+/// An alias usable after `@`: letters, digits and `_` from `name`, or
+/// `account` when nothing usable is left.
+fn alias(name: &str) -> String {
+    let a: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    if a.is_empty() {
+        "account".into()
+    } else {
+        a
+    }
 }
 
 /// A gauge.toml for `spec`, pointing at `wasm_path`.
@@ -134,12 +155,13 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}\n---\n{text}"));
         assert_eq!(cfg.scenarios.len(), spec.functions().len());
         assert!(
-            text.contains("constructor = { admin = \"@alice\" }"),
+            text.contains("constructor = { admin = \"@admin\" }"),
             "{text}"
         );
         assert!(
-            text.contains("args = { user = \"@alice\", by = 1 }"),
+            text.contains("args = { user = \"@user\", by = 1 }"),
             "{text}"
         );
+        assert!(text.contains("args = { users = [\"@users0\"] }"), "{text}");
     }
 }

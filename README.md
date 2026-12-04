@@ -22,20 +22,20 @@ get                                           300,926  1,204,658      3       0 
 admin                                         295,145  1,203,811      2       0            0             0            207
 
 $ soroban-gauge diff main.json pr.json -c examples/counter/gauge.toml   # PR re-reads one storage key per call
-scenario                                       metric        base        head  change  budget         result
-increment: first call creates the entry     fee_total   2,866,020   2,866,027  +0.00%    2.0%  within budget
-increment: first call creates the entry  instructions     348,943     359,852  +3.13%    2.0%    over budget
-increment: first call creates the entry     mem_bytes   1,210,086   1,210,593  +0.04%    2.0%  within budget
-increment: existing entry                   fee_total   2,203,482   2,203,490  +0.00%    2.0%  within budget
-increment: existing entry                instructions     355,024     365,933  +3.07%    2.0%    over budget
-increment: existing entry                   mem_bytes   1,209,891   1,210,398  +0.04%    2.0%  within budget
-increment_many: 10 users                    fee_total  28,658,563  28,658,626  +0.00%    2.0%  within budget
-increment_many: 10 users                 instructions   1,207,598   1,297,860  +7.47%    2.0%    over budget
-increment_many: 10 users                    mem_bytes   1,329,950   1,331,825  +0.14%    2.0%  within budget
-get                                      instructions     300,926     300,985  +0.02%    2.0%  within budget
-get                                         mem_bytes   1,204,658   1,204,773  +0.01%    2.0%  within budget
-admin                                    instructions     295,145     295,596  +0.15%    2.0%  within budget
-admin                                       mem_bytes   1,203,811   1,203,926  +0.01%    2.0%  within budget
+scenario                                       metric        base        head   change  budget         result
+increment: first call creates the entry     fee_total   2,866,020   2,866,027  +<0.01%    2.0%  within budget
+increment: first call creates the entry  instructions     348,943     359,852   +3.13%    2.0%    over budget
+increment: first call creates the entry     mem_bytes   1,210,086   1,210,593   +0.04%    2.0%  within budget
+increment: existing entry                   fee_total   2,203,482   2,203,490  +<0.01%    2.0%  within budget
+increment: existing entry                instructions     355,024     365,933   +3.07%    2.0%    over budget
+increment: existing entry                   mem_bytes   1,209,891   1,210,398   +0.04%    2.0%  within budget
+increment_many: 10 users                    fee_total  28,658,563  28,658,626  +<0.01%    2.0%  within budget
+increment_many: 10 users                 instructions   1,207,598   1,297,860   +7.47%    2.0%    over budget
+increment_many: 10 users                    mem_bytes   1,329,950   1,331,825   +0.14%    2.0%  within budget
+get                                      instructions     300,926     300,985   +0.02%    2.0%  within budget
+get                                         mem_bytes   1,204,658   1,204,773   +0.01%    2.0%  within budget
+admin                                    instructions     295,145     295,596   +0.15%    2.0%  within budget
+admin                                       mem_bytes   1,203,811   1,203,926   +0.01%    2.0%  within budget
 
 3 metric(s) over budget.
 ```

@@ -22,3 +22,19 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+
+### Fixed
+
+- `diff` now fails when a scenario that passed in the baseline fails in the
+  new report; before, it was silently left out of the comparison (#139).
+- A changed metric that rounds to 0.00% is shown as `+<0.01%` (#153).
+- Budgets must be finite: `nan` or `inf` in gauge.toml or `--max-increase`
+  used to disable every budget check (#74, #75).
+- Empty `fn` names in scenarios and setup steps are rejected at load (#76).
+- Enum arguments given as integers must be one of the enum's cases (#90).
+- `init` writes the wasm path relative to the config's directory, so
+  `init target/x.wasm -o conf/gauge.toml` works (#91).
+- `init` names placeholder accounts after the parameter (`@from`, `@to`)
+  instead of using `@alice` everywhere (#92).
+- `list` and `init` skip reserved functions such as `__check_auth` (#93).
+- Errors writing `-o` files say "writing", not "reading" (#73).

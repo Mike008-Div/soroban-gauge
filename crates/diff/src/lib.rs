@@ -38,15 +38,21 @@ pub struct Diff {
     pub added: Vec<String>,
     /// Scenarios only in the baseline.
     pub removed: Vec<String>,
-    /// Scenarios that failed in either report and so could not be compared.
+    /// Scenarios that were `ok` in the baseline and fail in the new report,
+    /// with the new error. Each one is a regression.
+    pub now_failing: Vec<(String, String)>,
+    /// Scenarios that failed in the baseline and pass now.
+    pub now_passing: Vec<String>,
+    /// Scenarios that failed in both reports and so could not be compared.
     pub not_compared: Vec<String>,
     /// Reasons the two reports may not be comparable (different SDK).
     pub warnings: Vec<String>,
 }
 
 impl Diff {
+    /// Over-budget metrics plus scenarios that started failing.
     pub fn regressions(&self) -> usize {
-        self.changes.iter().filter(|c| c.over_budget).count()
+        self.changes.iter().filter(|c| c.over_budget).count() + self.now_failing.len()
     }
 }
 
@@ -65,9 +71,21 @@ pub fn compare(base: &Report, head: &Report, budget: &Budget) -> Diff {
             diff.added.push(h.name.clone());
             continue;
         };
-        if b.resources.is_none() || h.resources.is_none() {
-            diff.not_compared.push(h.name.clone());
-            continue;
+        match (b.resources.is_some(), h.resources.is_some()) {
+            (true, true) => {}
+            (true, false) => {
+                let error = h.error.clone().unwrap_or_else(|| "failed".into());
+                diff.now_failing.push((h.name.clone(), error));
+                continue;
+            }
+            (false, true) => {
+                diff.now_passing.push(h.name.clone());
+                continue;
+            }
+            (false, false) => {
+                diff.not_compared.push(h.name.clone());
+                continue;
+            }
         }
         for metric in compared_metrics() {
             let (Some(bv), Some(hv)) = (base.metric(&b.name, metric), head.metric(&h.name, metric))
@@ -101,6 +119,10 @@ pub fn compare(base: &Report, head: &Report, budget: &Budget) -> Diff {
 
 fn pct_text(c: &Change) -> String {
     match c.pct {
+        // A real change that rounds to 0.00% would read as "no change".
+        Some(p) if p != 0.0 && p.abs() < 0.005 => {
+            format!("{}<0.01%", if p > 0.0 { "+" } else { "-" })
+        }
         Some(p) => format!("{p:+.2}%"),
         None => "new".into(),
     }
@@ -150,14 +172,24 @@ pub fn render(diff: &Diff, format: Format) -> String {
             .map(|s| format!("scenario removed: {s}")),
     );
     notes.extend(
+        diff.now_failing
+            .iter()
+            .map(|(s, e)| format!("now failing (regression): {s}: {e}")),
+    );
+    notes.extend(diff.now_passing.iter().map(|s| format!("now passing: {s}")));
+    notes.extend(
         diff.not_compared
             .iter()
-            .map(|s| format!("not compared (failed in a report): {s}")),
+            .map(|s| format!("not compared (failed in both reports): {s}")),
     );
-    let summary = match diff.regressions() {
-        0 if diff.changes.is_empty() => "No changes.".to_string(),
-        0 => format!("{} change(s), all within budget.", diff.changes.len()),
-        n => format!("{n} metric(s) over budget."),
+    let over = diff.changes.iter().filter(|c| c.over_budget).count();
+    let failing = diff.now_failing.len();
+    let summary = match (over, failing) {
+        (0, 0) if diff.changes.is_empty() => "No changes.".to_string(),
+        (0, 0) => format!("{} change(s), all within budget.", diff.changes.len()),
+        (n, 0) => format!("{n} metric(s) over budget."),
+        (0, f) => format!("{f} scenario(s) now failing."),
+        (n, f) => format!("{n} metric(s) over budget, {f} scenario(s) now failing."),
     };
 
     match format {
@@ -308,6 +340,59 @@ mod tests {
         head.sdk_version = "30.0.0".into();
         let d = compare(&report(&[("a", 1, 1)]), &head, &Budget::default());
         assert_eq!(d.warnings.len(), 1);
+    }
+
+    fn failed(mut r: Report, name: &str) -> Report {
+        let s = r.scenarios.iter_mut().find(|s| s.name == name).unwrap();
+        s.status = Status::Failed;
+        s.error = Some("boom".into());
+        s.resources = None;
+        s.fee = None;
+        r
+    }
+
+    #[test]
+    fn scenario_that_starts_failing_is_a_regression() {
+        let base = report(&[("a", 1000, 10)]);
+        let head = failed(report(&[("a", 1000, 10)]), "a");
+        let d = compare(&base, &head, &Budget::default());
+        assert_eq!(d.regressions(), 1);
+        assert_eq!(d.now_failing, vec![("a".to_string(), "boom".to_string())]);
+        let out = render(&d, Format::Table);
+        assert!(out.contains("now failing (regression): a: boom"), "{out}");
+        assert!(out.contains("1 scenario(s) now failing."), "{out}");
+    }
+
+    #[test]
+    fn scenario_that_starts_passing_is_not_a_regression() {
+        let base = failed(report(&[("a", 1000, 10)]), "a");
+        let d = compare(&base, &report(&[("a", 1000, 10)]), &Budget::default());
+        assert_eq!(d.regressions(), 0);
+        assert_eq!(d.now_passing, vec!["a"]);
+    }
+
+    #[test]
+    fn failing_in_both_is_not_compared() {
+        let base = failed(report(&[("a", 1, 1)]), "a");
+        let d = compare(&base, &base, &Budget::default());
+        assert_eq!(d.regressions(), 0);
+        assert_eq!(d.not_compared, vec!["a"]);
+    }
+
+    #[test]
+    fn tiny_changes_do_not_print_as_zero() {
+        let d = compare(
+            &report(&[("a", 28_000_000, 10)]),
+            &report(&[("a", 28_000_001, 10)]),
+            &Budget::default(),
+        );
+        assert!(render(&d, Format::Table).contains("+<0.01%"));
+        let d = compare(
+            &report(&[("a", 28_000_001, 10)]),
+            &report(&[("a", 28_000_000, 10)]),
+            &Budget::default(),
+        );
+        assert!(render(&d, Format::Table).contains("-<0.01%"));
     }
 
     #[test]

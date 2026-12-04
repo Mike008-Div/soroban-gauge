@@ -75,7 +75,9 @@ impl ContractSpec {
         })
     }
 
-    /// Every exported function except the constructor, in spec order.
+    /// Every exported function a scenario can call, in spec order: the
+    /// reserved `__`-prefixed ones (`__constructor`, `__check_auth`) are left
+    /// out because the host calls them, not users.
     pub fn functions(&self) -> Vec<Function> {
         self.entries
             .iter()
@@ -83,7 +85,7 @@ impl ContractSpec {
                 ScSpecEntry::FunctionV0(f) => Some(describe(f)),
                 _ => None,
             })
-            .filter(|f| f.name != CONSTRUCTOR)
+            .filter(|f| !f.name.starts_with("__"))
             .collect()
     }
 
@@ -231,6 +233,58 @@ mod tests {
     fn finds_constructor() {
         let c = counter().constructor().unwrap();
         assert_eq!(c.params[0].name, "admin");
+    }
+
+    /// A spec with an enum `Color { Red = 0, Blue = 2 }`, a function taking
+    /// it, and `__check_auth`, built directly so no fixture is needed.
+    pub(crate) fn synthetic() -> ContractSpec {
+        use stellar_xdr::{
+            ScSpecFunctionInputV0, ScSpecTypeUdt, ScSpecUdtEnumCaseV0, ScSpecUdtEnumV0,
+        };
+        let case = |name: &str, value| ScSpecUdtEnumCaseV0 {
+            doc: Default::default(),
+            name: name.try_into().unwrap(),
+            value,
+        };
+        let func = |name: &str, inputs: Vec<ScSpecFunctionInputV0>| {
+            ScSpecEntry::FunctionV0(ScSpecFunctionV0 {
+                doc: Default::default(),
+                name: name.try_into().unwrap(),
+                inputs: inputs.try_into().unwrap(),
+                outputs: Default::default(),
+            })
+        };
+        ContractSpec {
+            entries: vec![
+                ScSpecEntry::UdtEnumV0(ScSpecUdtEnumV0 {
+                    doc: Default::default(),
+                    lib: Default::default(),
+                    name: "Color".try_into().unwrap(),
+                    cases: vec![case("Red", 0), case("Blue", 2)].try_into().unwrap(),
+                }),
+                func(
+                    "paint",
+                    vec![ScSpecFunctionInputV0 {
+                        doc: Default::default(),
+                        name: "color".try_into().unwrap(),
+                        type_: ScSpecTypeDef::Udt(ScSpecTypeUdt {
+                            name: "Color".try_into().unwrap(),
+                        }),
+                    }],
+                ),
+                func("__check_auth", vec![]),
+            ],
+        }
+    }
+
+    #[test]
+    fn hides_reserved_functions() {
+        let names: Vec<_> = synthetic()
+            .functions()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(names, vec!["paint".to_string()]);
     }
 
     #[test]

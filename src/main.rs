@@ -4,7 +4,7 @@
 //! maps errors to exit codes (`docs/exit-codes.md`). Logic belongs in the
 //! crates, not here.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -91,7 +91,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn write(path: &Path, text: &str) -> Result<()> {
-    std::fs::write(path, text).map_err(|source| GaugeError::Io {
+    std::fs::write(path, text).map_err(|source| GaugeError::Write {
         path: path.to_path_buf(),
         source,
     })
@@ -145,13 +145,11 @@ fn run(cli: Cli) -> Result<()> {
                 None => Default::default(),
             };
             if let Some(pct) = max_increase {
-                if pct < 0.0 {
-                    return Err(GaugeError::Config {
-                        path: "--max-increase".into(),
-                        message: "must not be negative".into(),
-                    });
-                }
                 budget.max_increase_pct = pct;
+                budget.validate().map_err(|message| GaugeError::Config {
+                    path: "--max-increase".into(),
+                    message,
+                })?;
             }
             let diff =
                 soroban_gauge_diff::compare(&Report::load(&base)?, &Report::load(&head)?, &budget);
@@ -182,12 +180,9 @@ fn run(cli: Cli) -> Result<()> {
                 });
             }
             let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
-            // Store the wasm path relative to where the config is written.
-            let base = out.parent().filter(|p| !p.as_os_str().is_empty());
-            let rel = match base {
-                Some(dir) => wasm.strip_prefix(dir).unwrap_or(&wasm).to_path_buf(),
-                None => wasm.clone(),
-            };
+            // gauge.toml resolves `wasm` relative to its own directory, so
+            // store the path relative to where the config is written.
+            let rel = relative_to(&wasm, out.parent().unwrap_or(Path::new("")))?;
             write(
                 &out,
                 &soroban_gauge_spec::skeleton_config(&spec, &rel.to_string_lossy()),
@@ -201,6 +196,52 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Absolute, lexically normalised form of `p` (`.` and `..` resolved
+/// without touching the filesystem, so the files need not exist).
+fn normalised(p: &Path) -> Result<PathBuf> {
+    let p = if p.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        p
+    };
+    let abs = std::path::absolute(p).map_err(|source| GaugeError::Io {
+        path: p.to_path_buf(),
+        source,
+    })?;
+    let mut out = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    Ok(out)
+}
+
+/// `target` relative to the directory `base`, using `..` where needed.
+/// Falls back to the absolute path when no relative one exists (different
+/// Windows drives).
+fn relative_to(target: &Path, base: &Path) -> Result<PathBuf> {
+    let (t, b) = (normalised(target)?, normalised(base)?);
+    let tc: Vec<_> = t.components().collect();
+    let bc: Vec<_> = b.components().collect();
+    if tc.first() != bc.first() {
+        return Ok(t);
+    }
+    let common = tc.iter().zip(&bc).take_while(|(x, y)| x == y).count();
+    let mut rel = PathBuf::new();
+    for _ in common..bc.len() {
+        rel.push("..");
+    }
+    for c in &tc[common..] {
+        rel.push(c.as_os_str());
+    }
+    Ok(rel)
 }
 
 fn params(f: &soroban_gauge_spec::Function) -> String {
