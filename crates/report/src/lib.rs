@@ -52,7 +52,7 @@ const COLUMNS: [&str; 8] = [
     "scenario",
     "instructions",
     "mem bytes",
-    "reads",
+    "entries read",
     "writes",
     "write bytes",
     "events bytes",
@@ -89,13 +89,20 @@ fn rows(report: &Report) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// Explains the one column that is a sum, since only part of it is charged.
+const ENTRIES_READ_NOTE: &str =
+    "entries read = disk + in-memory ledger entries; only disk reads are charged";
+
 fn footer(report: &Report) -> Vec<String> {
-    let mut lines = vec![format!(
-        "wasm {} bytes, sha256 {}…, soroban-sdk {}",
-        group(report.wasm.size_bytes as i64),
-        &report.wasm.sha256[..report.wasm.sha256.len().min(12)],
-        report.sdk_version
-    )];
+    let mut lines = vec![
+        ENTRIES_READ_NOTE.to_string(),
+        format!(
+            "wasm {} bytes, sha256 {}…, soroban-sdk {}",
+            group(report.wasm.size_bytes as i64),
+            &report.wasm.sha256[..report.wasm.sha256.len().min(12)],
+            report.sdk_version
+        ),
+    ];
     for s in &report.scenarios {
         if let Some(e) = &s.error {
             lines.push(format!("failed: {}: {e}", s.name));
@@ -202,6 +209,15 @@ mod tests {
         assert!(out.contains("1,204,331"), "{out}");
         assert!(out.contains("broken (failed)"), "{out}");
         assert!(out.contains("failed: broken: boom"), "{out}");
+    }
+
+    #[test]
+    fn entries_read_column_is_explained() {
+        for f in [Format::Table, Format::Markdown] {
+            let out = render(&sample(), f);
+            assert!(out.contains("entries read"), "{out}");
+            assert!(out.contains("only disk reads are charged"), "{out}");
+        }
     }
 
     #[test]

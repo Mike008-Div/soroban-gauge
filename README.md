@@ -14,12 +14,12 @@ your budget allows.
 
 ```console
 $ soroban-gauge run -c examples/counter/gauge.toml
-scenario                                 instructions  mem bytes  reads  writes  write bytes  events bytes  fee (stroops)
-increment: first call creates the entry       348,943  1,210,086      5       2          204           148      2,866,020
-increment: existing entry                     355,024  1,209,891      5       2          204           148      2,203,482
-increment_many: 10 users                    1,207,598  1,329,950     32      20        2,040         1,480     28,658,563
-get                                           300,926  1,204,658      3       0            0             0            211
-admin                                         295,145  1,203,811      2       0            0             0            207
+scenario                                 instructions  mem bytes  entries read  writes  write bytes  events bytes  fee (stroops)
+increment: first call creates the entry       348,943  1,210,086             5       2          204           148      2,866,020
+increment: existing entry                     355,024  1,209,891             5       2          204           148      2,203,482
+increment_many: 10 users                    1,207,598  1,329,950            32      20        2,040         1,480     28,658,563
+get                                           300,926  1,204,658             3       0            0             0            211
+admin                                         295,145  1,203,811             2       0            0             0            207
 
 $ soroban-gauge diff main.json pr.json -c examples/counter/gauge.toml   # PR re-reads one storage key per call
 scenario                                       metric        base        head  change  budget         result
