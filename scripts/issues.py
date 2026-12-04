@@ -383,15 +383,49 @@ def render_md():
                       f"**Done when:** {refs(done)}", "", f"[GitHub issue #{n}]({REPO}/issues/{n})", ""]
     return "\n".join(lines).rstrip() + "\n"
 
+from issues_round2 import ISSUES2  # noqa: E402
+
+FIRST2 = 73  # PR #72 sits between the two rounds
+
+
+def render_round2():
+    counts = {}
+    for m, e, *_ in ISSUES2:
+        counts.setdefault(m, {"trivial": 0, "medium": 0, "high": 0})[e] += 1
+    lines = ["", "---", "", "## Round two", "",
+             f"{len(ISSUES2)} more issues, #{FIRST2}–#{FIRST2 + len(ISSUES2) - 1}, filed after the first round",
+             "and the CI fixes in PR #72. Same rules: claim on GitHub, wait to be assigned.", "",
+             "| Module | trivial | medium | high |", "|---|---|---|---|"]
+    for key, name, paths in MODULES:
+        c = counts.get(key, {"trivial": 0, "medium": 0, "high": 0})
+        lines.append(f"| {name} | {c['trivial']} | {c['medium']} | {c['high']} |")
+    lines.append("")
+    for key, name, paths in MODULES:
+        lines += [f"### {name} (`{paths}`) — round two", ""]
+        for i, (m, e, title, today, change, done) in enumerate(ISSUES2):
+            if m != key:
+                continue
+            n = FIRST2 + i
+            lines += [f"#### {n}. {title} — `{e}`", "", refs(today), "", refs(change), "",
+                      f"**Done when:** {refs(done)}", "", f"[GitHub issue #{n}]({REPO}/issues/{n})", ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "md"
     if mode == "md":
-        sys.stdout.write(render_md())
+        sys.stdout.write(render_md() + render_round2())
     elif mode == "json":
         out = []
         for i, (m, e, title, today, change, done) in enumerate(ISSUES):
             out.append({"number": number_of(i), "title": f"{m}: {title}",
                         "labels": labels(m, e), "body": body(m, e, refs(today), refs(change), refs(done))})
         json.dump(out, sys.stdout, indent=1)
+    elif mode == "json2":
+        out = []
+        for i, (m, e, title, today, change, done) in enumerate(ISSUES2):
+            out.append({"number": FIRST2 + i, "title": f"{m}: {title}",
+                        "labels": labels(m, e), "body": body(m, e, refs(today), refs(change), refs(done))})
+        json.dump(out, sys.stdout, indent=1)
     else:
-        sys.exit("usage: issues.py md|json")
+        sys.exit("usage: issues.py md|json|json2")
