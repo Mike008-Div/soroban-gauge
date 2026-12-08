@@ -20,6 +20,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{GaugeError, Result};
@@ -48,12 +49,13 @@ pub fn find_config(start: &Path) -> Result<PathBuf> {
     })
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeConfig {
     /// The contracts to measure: one `[contract]` table, or several
     /// `[[contract]]` entries with names. Never empty after parsing.
     #[serde(rename = "contract", deserialize_with = "one_or_many")]
+    #[schemars(schema_with = "one_or_many_schema")]
     pub contracts: Vec<ContractConfig>,
     /// Default regression budget applied by `diff`.
     #[serde(default)]
@@ -62,7 +64,7 @@ pub struct GaugeConfig {
     pub scenarios: Vec<Scenario>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContractConfig {
     /// Required when the file has more than one contract; scenarios refer to
@@ -73,12 +75,13 @@ pub struct ContractConfig {
     pub wasm: PathBuf,
     /// Constructor arguments, by parameter name (or positionally as an array).
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub constructor: Option<toml::Value>,
 }
 
 /// How much a metric may grow between a baseline and a new report before
 /// `diff` fails. Percentages are of the baseline value.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     /// Applies to every metric without its own entry in `metrics`.
@@ -136,7 +139,7 @@ impl Default for Budget {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     /// Unique name; it is the key `diff` matches reports on.
@@ -150,6 +153,7 @@ pub struct Scenario {
     pub contract: Option<String>,
     /// Arguments, by parameter name (table) or positionally (array).
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub args: Option<toml::Value>,
     /// Calls made before the measured one, in order. They are not measured.
     #[serde(default)]
@@ -159,23 +163,49 @@ pub struct Scenario {
     pub limits: Limits,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     #[serde(rename = "fn")]
     pub function: String,
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub args: Option<toml::Value>,
 }
 
 /// Absolute per-scenario ceilings. Any metric left out is unchecked.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     pub instructions: Option<i64>,
     pub mem_bytes: Option<i64>,
     pub write_bytes: Option<u32>,
     pub fee_total: Option<i64>,
+}
+
+/// JSON Schema for gauge.toml, derived from the config types. The committed
+/// copy is `docs/gauge.schema.json`; a test fails when it is out of date.
+pub fn json_schema() -> serde_json::Value {
+    let mut schema = serde_json::to_value(schemars::schema_for!(GaugeConfig))
+        .expect("a schema always serialises");
+    schema["title"] = "gauge.toml".into();
+    schema["$id"] =
+        "https://raw.githubusercontent.com/soroban-forge-labs/soroban-gauge/main/docs/gauge.schema.json"
+            .into();
+    schema
+}
+
+/// Schema for `contract`: one table, or a non-empty array of tables, to
+/// match what [`one_or_many`] accepts.
+fn one_or_many_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let one = generator.subschema_for::<ContractConfig>();
+    schemars::json_schema!({
+        "description": "The contract to measure (`[contract]`), or several named contracts (`[[contract]]`).",
+        "anyOf": [
+            one.clone(),
+            { "type": "array", "items": one, "minItems": 1 }
+        ]
+    })
 }
 
 /// Accepts `[contract]` (one table) or `[[contract]]` (an array of tables).
@@ -807,6 +837,55 @@ fn = "transfer"
         std::fs::create_dir_all(repo.join("src")).unwrap();
         let e = find_config(&repo.join("src")).unwrap_err();
         assert!(e.to_string().contains("no gauge.toml"), "{e}");
+    }
+
+    fn committed_schema_path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/gauge.schema.json")
+    }
+
+    /// Fails when a config field changed without regenerating the schema.
+    /// Regenerate with `UPDATE_SCHEMA=1 cargo test -p soroban-gauge-core schema`.
+    #[test]
+    fn committed_schema_is_up_to_date() {
+        let fresh = serde_json::to_string_pretty(&json_schema()).unwrap() + "\n";
+        let path = committed_schema_path();
+        if std::env::var_os("UPDATE_SCHEMA").is_some() {
+            std::fs::write(&path, &fresh).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed.replace("\r\n", "\n") == fresh,
+            "docs/gauge.schema.json is out of date; run `UPDATE_SCHEMA=1 cargo test -p soroban-gauge-core schema`"
+        );
+    }
+
+    fn schema_errors(config: &str) -> Vec<String> {
+        let validator = jsonschema::validator_for(&json_schema()).unwrap();
+        let toml: toml::Value = toml::from_str(config).unwrap();
+        let json = serde_json::to_value(toml).unwrap();
+        validator
+            .iter_errors(&json)
+            .map(|e| e.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn schema_validates_the_example_config() {
+        let example =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/counter/gauge.toml");
+        let errors = schema_errors(&std::fs::read_to_string(example).unwrap());
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn schema_accepts_both_contract_forms_and_rejects_unknown_keys() {
+        assert!(schema_errors(MINIMAL).is_empty());
+        assert!(schema_errors(TWO_CONTRACTS).is_empty());
+        assert!(!schema_errors(&MINIMAL.replace("wasm =", "wsam =")).is_empty());
+        assert!(!schema_errors(
+            &TWO_CONTRACTS.replace("fn = \"transfer\"", "fn = \"transfer\"\nfun = 1")
+        )
+        .is_empty());
     }
 
     #[test]

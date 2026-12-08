@@ -5,6 +5,29 @@
 at the repository root (the first directory containing `.git`). Unknown keys are an error, so typos fail instead of being
 ignored.
 
+## Editor support
+
+[gauge.schema.json](gauge.schema.json) is a JSON Schema for this file. It's
+generated from the config types, and a test fails if it falls out of date. With
+[Taplo](https://taplo.tamasfe.dev/) or the Even Better TOML extension for VS
+Code, put this on the first line of gauge.toml for completion, hover docs and
+validation:
+
+```toml
+#:schema https://raw.githubusercontent.com/soroban-forge-labs/soroban-gauge/main/docs/gauge.schema.json
+```
+
+Or associate it for the whole repository in `.taplo.toml`:
+
+```toml
+[[rule]]
+include = ["**/gauge.toml"]
+schema.path = "https://raw.githubusercontent.com/soroban-forge-labs/soroban-gauge/main/docs/gauge.schema.json"
+```
+
+After changing a config type, regenerate it with
+`UPDATE_SCHEMA=1 cargo test -p soroban-gauge-core schema`.
+
 ## `[contract]`
 
 | Key | Required | Meaning |
