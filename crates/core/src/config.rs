@@ -27,6 +27,27 @@ use crate::error::{GaugeError, Result};
 /// Default file name looked up when `--config` is not given.
 pub const DEFAULT_CONFIG_FILE: &str = "gauge.toml";
 
+/// Finds [`DEFAULT_CONFIG_FILE`] in `start` or the nearest parent directory
+/// that has one. The search stops at the filesystem root, or after checking
+/// a directory that contains `.git`, so it never leaves the repository.
+pub fn find_config(start: &Path) -> Result<PathBuf> {
+    for dir in start.ancestors() {
+        let candidate = dir.join(DEFAULT_CONFIG_FILE);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    Err(GaugeError::Config {
+        path: start.join(DEFAULT_CONFIG_FILE),
+        message: format!(
+            "no {DEFAULT_CONFIG_FILE} here or in any parent directory up to the repository root (pass one with --config)"
+        ),
+    })
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeConfig {
@@ -210,9 +231,15 @@ impl GaugeConfig {
 
     /// Parses `text`; `path` is only used in error messages.
     pub fn parse(text: &str, path: &Path) -> Result<Self> {
-        let config: GaugeConfig = toml::from_str(text).map_err(|e| GaugeError::Config {
-            path: path.to_path_buf(),
-            message: e.to_string(),
+        let config: GaugeConfig = toml::from_str(text).map_err(|e| {
+            let mut message = e.to_string();
+            if let Some(hint) = unknown_field_hint(&message) {
+                message.push_str(&hint);
+            }
+            GaugeError::Config {
+                path: path.to_path_buf(),
+                message,
+            }
         })?;
         config.validate(path)?;
         Ok(config)
@@ -320,6 +347,51 @@ impl GaugeConfig {
     }
 }
 
+/// For serde's "unknown field `x`, expected `a` or `b`" errors, a
+/// "did you mean" line naming the closest expected field, if any is close.
+fn unknown_field_hint(message: &str) -> Option<String> {
+    let rest = &message[message.find("unknown field `")? + "unknown field `".len()..];
+    let end = rest.find('`')?;
+    let field = &rest[..end];
+    let expected = &rest[end + 1..];
+    let expected = &expected[expected.find("expected")?..];
+    let best = expected
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(|candidate| (edit_distance(field, candidate), candidate))
+        .min()?;
+    // Allow roughly one edit per three characters, and at least one.
+    let max = (field.chars().count() / 3).max(1);
+    (best.0 <= max).then(|| format!("\ndid you mean `{}`?", best.1))
+}
+
+/// Edit distance between `a` and `b`, counting an insertion, deletion,
+/// substitution or swap of two neighbouring characters as one edit (so the
+/// common `wsam` typo is one edit from `wasm`).
+fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,6 +426,37 @@ args = { user = "@alice", by = 1 }
     fn rejects_unknown_keys() {
         let text = MINIMAL.replace("[contract]", "[contract]\nwsam = 1");
         assert!(GaugeConfig::parse(&text, Path::new("g.toml")).is_err());
+    }
+
+    #[test]
+    fn unknown_key_suggests_the_closest_one() {
+        let text = MINIMAL.replace("wasm =", "wsam =");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("did you mean `wasm`?"), "{e}");
+
+        let text = MINIMAL.replace("args =", "arsg =");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("did you mean `args`?"), "{e}");
+    }
+
+    #[test]
+    fn unrelated_unknown_key_gets_no_suggestion() {
+        let text = MINIMAL.replace(
+            "[contract]",
+            "[contract]
+colour = 1",
+        );
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(!e.to_string().contains("did you mean"), "{e}");
+    }
+
+    #[test]
+    fn edit_distances() {
+        assert_eq!(edit_distance("wsam", "wasm"), 1);
+        assert_eq!(edit_distance("", "abc"), 3);
+        assert_eq!(edit_distance("setup", "setup"), 0);
+        assert_eq!(edit_distance("limit", "limits"), 1);
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
     }
 
     #[test]
@@ -489,6 +592,26 @@ fn = "transfer"
         let text = TWO_CONTRACTS.replace("name = \"transfer\"", "name = \"increment\"");
         let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
         assert!(e.to_string().contains("duplicate scenario name"), "{e}");
+    }
+
+    #[test]
+    fn find_config_searches_parents() {
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a/b/c");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(dir.path().join("a/gauge.toml"), "").unwrap();
+        assert_eq!(find_config(&deep).unwrap(), dir.path().join("a/gauge.toml"));
+    }
+
+    #[test]
+    fn find_config_stops_at_the_repository_root() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("gauge.toml"), "").unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        let e = find_config(&repo.join("src")).unwrap_err();
+        assert!(e.to_string().contains("no gauge.toml"), "{e}");
     }
 
     #[test]
