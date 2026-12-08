@@ -144,13 +144,59 @@ pub struct Limits {
 
 impl GaugeConfig {
     /// Parses `text`; `path` is only used in error messages.
+    ///
+    /// `${VAR}` and `${VAR:-default}` in the wasm path and in argument values
+    /// are replaced from the environment (see [`GaugeConfig::expand_env`]).
     pub fn parse(text: &str, path: &Path) -> Result<Self> {
-        let config: GaugeConfig = toml::from_str(text).map_err(|e| GaugeError::Config {
+        Self::parse_with_env(text, path, &|name| std::env::var(name).ok())
+    }
+
+    /// [`GaugeConfig::parse`] with an explicit variable lookup, for tests.
+    fn parse_with_env(
+        text: &str,
+        path: &Path,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self> {
+        let mut config: GaugeConfig = toml::from_str(text).map_err(|e| GaugeError::Config {
             path: path.to_path_buf(),
             message: e.to_string(),
         })?;
+        config
+            .expand_env(env)
+            .map_err(|message| GaugeError::Config {
+                path: path.to_path_buf(),
+                message,
+            })?;
         config.validate(path)?;
         Ok(config)
+    }
+
+    /// Expands `${VAR}` / `${VAR:-default}` in `contract.wasm`, the
+    /// constructor arguments, and every scenario and setup-step argument.
+    /// It runs on parsed values, never on the raw text, so a variable cannot
+    /// inject TOML. `$${` writes a literal `${`.
+    fn expand_env(
+        &mut self,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> std::result::Result<(), String> {
+        let wasm = self.contract.wasm.to_string_lossy().into_owned();
+        self.contract.wasm =
+            PathBuf::from(expand(&wasm, env).map_err(|e| format!("contract.wasm: {e}"))?);
+        if let Some(v) = &mut self.contract.constructor {
+            expand_value(v, env).map_err(|e| format!("contract.constructor: {e}"))?;
+        }
+        for s in &mut self.scenarios {
+            if let Some(v) = &mut s.args {
+                expand_value(v, env).map_err(|e| format!("scenario `{}`: {e}", s.name))?;
+            }
+            for (i, step) in s.setup.iter_mut().enumerate() {
+                if let Some(v) = &mut step.args {
+                    expand_value(v, env)
+                        .map_err(|e| format!("scenario `{}`: setup step {}: {e}", s.name, i + 1))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Reads and parses the file at `path`.
@@ -202,6 +248,74 @@ impl GaugeConfig {
         self.budget.validate().map_err(err)?;
         Ok(())
     }
+}
+
+/// Expands every string inside `v` (recursing into arrays and tables).
+fn expand_value(
+    v: &mut toml::Value,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> std::result::Result<(), String> {
+    match v {
+        toml::Value::String(s) => *s = expand(s, env)?,
+        toml::Value::Array(items) => {
+            for item in items {
+                expand_value(item, env)?;
+            }
+        }
+        toml::Value::Table(t) => {
+            for (_, item) in t.iter_mut() {
+                expand_value(item, env)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Replaces `${VAR}` and `${VAR:-default}` in `s`. An unset variable with no
+/// default is an error naming it; `$${` is a literal `${`; a `$` not
+/// followed by `{` is left alone.
+fn expand(s: &str, env: &dyn Fn(&str) -> Option<String>) -> std::result::Result<String, String> {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('$') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        if let Some(tail) = after.strip_prefix("${") {
+            out.push_str("${");
+            rest = tail;
+        } else if let Some(body) = after.strip_prefix('{') {
+            let end = body
+                .find('}')
+                .ok_or_else(|| format!("unclosed `${{` in `{s}`"))?;
+            let inner = &body[..end];
+            let (name, default) = match inner.split_once(":-") {
+                Some((n, d)) => (n, Some(d)),
+                None => (inner, None),
+            };
+            let valid = !name.is_empty()
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && !name.as_bytes()[0].is_ascii_digit();
+            if !valid {
+                return Err(format!("`${{{inner}}}` is not a valid variable reference"));
+            }
+            match (env(name), default) {
+                (Some(value), _) => out.push_str(&value),
+                (None, Some(d)) => out.push_str(d),
+                (None, None) => {
+                    return Err(format!(
+                        "environment variable `{name}` is not set (write `${{{name}:-default}}` to give a default)"
+                    ))
+                }
+            }
+            rest = &body[end + 1..];
+        } else {
+            out.push('$');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -291,6 +405,71 @@ args = { user = "@alice", by = 1 }
             e.to_string().contains("setup step 1 has an empty `fn`"),
             "{e}"
         );
+    }
+
+    fn env(name: &str) -> Option<String> {
+        match name {
+            "WASM" => Some("build/x.wasm".into()),
+            "USER_NAME" => Some("@bob".into()),
+            "EMPTY" => Some(String::new()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn expands_variables_and_defaults() {
+        assert_eq!(expand("${WASM}", &env).unwrap(), "build/x.wasm");
+        assert_eq!(expand("a/${MISSING:-b}/c", &env).unwrap(), "a/b/c");
+        assert_eq!(expand("${WASM:-other}", &env).unwrap(), "build/x.wasm");
+        assert_eq!(expand("${EMPTY:-d}", &env).unwrap(), "");
+        assert_eq!(expand("$${WASM} $5 $", &env).unwrap(), "${WASM} $5 $");
+        assert_eq!(expand("${MISSING:-}", &env).unwrap(), "");
+    }
+
+    #[test]
+    fn expand_errors_name_the_problem() {
+        let e = expand("${MISSING}", &env).unwrap_err();
+        assert!(e.contains("`MISSING` is not set"), "{e}");
+        assert!(expand("${WASM", &env).unwrap_err().contains("unclosed"));
+        assert!(expand("${1X}", &env).unwrap_err().contains("not a valid"));
+        assert!(expand("${}", &env).unwrap_err().contains("not a valid"));
+    }
+
+    #[test]
+    fn wasm_and_args_are_expanded_after_parsing() {
+        let text = MINIMAL
+            .replace("\"counter.wasm\"", "\"${WASM:-target/x.wasm}\"")
+            .replace("\"@alice\"", "\"${USER_NAME}\"");
+        let c = GaugeConfig::parse_with_env(&text, Path::new("g.toml"), &env).unwrap();
+        assert_eq!(c.contract.wasm, PathBuf::from("build/x.wasm"));
+        assert_eq!(
+            c.scenarios[0].args.as_ref().unwrap()["user"].as_str(),
+            Some("@bob")
+        );
+        // Without WASM set, the default is used.
+        let c = GaugeConfig::parse_with_env(&text, Path::new("g.toml"), &|n| {
+            (n == "USER_NAME").then(|| "@bob".to_string())
+        })
+        .unwrap();
+        assert_eq!(c.contract.wasm, PathBuf::from("target/x.wasm"));
+    }
+
+    #[test]
+    fn unset_variable_is_a_config_error() {
+        let text = MINIMAL.replace("\"@alice\"", "\"${NOPE}\"");
+        let e = GaugeConfig::parse_with_env(&text, Path::new("g.toml"), &env).unwrap_err();
+        assert!(e.to_string().contains("scenario `increment`"), "{e}");
+        assert!(e.to_string().contains("`NOPE` is not set"), "{e}");
+    }
+
+    #[test]
+    fn values_cannot_inject_toml() {
+        let text = MINIMAL.replace("\"@alice\"", "\"${EVIL}\"");
+        let c = GaugeConfig::parse_with_env(&text, Path::new("g.toml"), &|_| {
+            Some("x\"\n[[scenario]]\nname = \"injected".into())
+        })
+        .unwrap();
+        assert_eq!(c.scenarios.len(), 1);
     }
 
     #[test]

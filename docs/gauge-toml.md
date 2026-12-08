@@ -11,6 +11,28 @@ ignored.
 | `wasm` | yes | Path to the contract wasm. Relative paths are relative to the config file, not the working directory. `run --wasm <path>` overrides it. |
 | `constructor` | if the contract has a constructor with parameters | Constructor arguments, in the same forms as `args` below. |
 
+## Environment variables
+
+`${VAR}` and `${VAR:-default}` are replaced from the environment in
+`contract.wasm`, in `constructor` values and in every `args` value (scenarios
+and setup steps):
+
+```toml
+[contract]
+wasm = "${WASM:-target/wasm32v1-none/release/counter.wasm}"
+
+[[scenario]]
+name = "read-deployed"
+fn = "balance"
+args = { id = "${TOKEN_ADDRESS}" }
+```
+
+- An unset variable without a default is a config error that names it.
+- `${VAR:-}` gives an empty default.
+- `$${` writes a literal `${`. A `$` not followed by `{` is left as is.
+- Substitution happens after the file is parsed, on the values only, so a
+  variable's contents can never change the structure of the file.
+
 ## `[budget]`
 
 Used by `soroban-gauge diff -c gauge.toml`.
