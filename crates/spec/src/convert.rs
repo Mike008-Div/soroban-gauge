@@ -165,10 +165,25 @@ fn vec_val(items: Vec<ScVal>) -> Result<ScVal, String> {
 }
 
 fn symbol(s: &str) -> Result<ScVal, String> {
-    Ok(ScVal::Symbol(ScSymbol(
-        s.try_into()
-            .map_err(|_| format!("`{s}` is not a valid Symbol"))?,
-    )))
+    let char_count = s.chars().count();
+    if char_count > 32 {
+        return Err(format!(
+            "`{s}` is not a valid Symbol: too long ({char_count} characters); at most 32 characters from `a-zA-Z0-9_`"
+        ));
+    }
+    if let Some((position, ch)) = s
+        .chars()
+        .enumerate()
+        .find(|(_, ch)| !ch.is_ascii_alphanumeric() && *ch != '_')
+    {
+        return Err(format!(
+            "`{s}` is not a valid Symbol: character `{ch}` at position {} is not allowed; at most 32 characters from `a-zA-Z0-9_`",
+            position + 1
+        ));
+    }
+    Ok(ScVal::Symbol(ScSymbol(s.try_into().map_err(|_| {
+        format!("`{s}` is not a valid Symbol: at most 32 characters from `a-zA-Z0-9_`")
+    })?)))
 }
 
 /// Parses a map key written as a TOML table key (always a string).
@@ -537,6 +552,19 @@ mod tests {
             )
             .unwrap_err();
         assert!(e.contains("out of range"), "{e}");
+    }
+
+    #[test]
+    fn symbol_errors_explain_the_rule_and_offending_character() {
+        let too_long = "a".repeat(33);
+        let err = symbol(&too_long).unwrap_err();
+        assert!(err.contains("too long"), "{err}");
+        assert!(err.contains("32 characters"), "{err}");
+
+        let err = symbol("my-sym").unwrap_err();
+        assert!(err.contains("character `-`"), "{err}");
+        assert!(err.contains("position 3"), "{err}");
+        assert!(err.contains("a-zA-Z0-9_"), "{err}");
     }
 
     #[test]
