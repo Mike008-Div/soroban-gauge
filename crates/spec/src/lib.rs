@@ -8,6 +8,7 @@
 mod convert;
 mod skeleton;
 
+use serde::Serialize;
 use soroban_gauge_core::{GaugeError, Result};
 use stellar_xdr::{
     ScAddress, ScSpecEntry, ScSpecFunctionV0, ScSpecTypeDef, ScSpecUdtEnumV0, ScSpecUdtStructV0,
@@ -24,14 +25,14 @@ pub struct ContractSpec {
 }
 
 /// One function parameter, for display.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Param {
     pub name: String,
     pub type_name: String,
 }
 
 /// One exported function, for display.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Function {
     pub name: String,
     pub params: Vec<Param>,
