@@ -65,6 +65,15 @@ enum Command {
         #[arg(short, long, default_value = "table")]
         format: Format,
     },
+    /// Check gauge.toml against the contract spec without running anything
+    Check {
+        /// Config file
+        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
+        config: PathBuf,
+        /// Use this wasm instead of the one in gauge.toml
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+    },
     /// List the functions a contract exports, with parameter types
     List {
         /// Contract wasm
@@ -159,6 +168,32 @@ fn run(cli: Cli) -> Result<()> {
                 n => Err(GaugeError::BudgetExceeded(n)),
             }
         }
+        Command::Check { config, wasm } => {
+            let cfg = GaugeConfig::load(&config)?;
+            let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
+            let spec = ContractSpec::from_wasm(&read(&wasm_path)?)?;
+            let problems = check(&cfg, &spec);
+            if problems.is_empty() {
+                println!(
+                    "{}: ok ({} scenario(s))",
+                    config.display(),
+                    cfg.scenarios.len()
+                );
+                return Ok(());
+            }
+            Err(GaugeError::Config {
+                path: config,
+                message: format!(
+                    "{} problem(s):\n{}",
+                    problems.len(),
+                    problems
+                        .iter()
+                        .map(|p| format!("  - {p}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                ),
+            })
+        }
         Command::List { wasm } => {
             let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
             if let Some(c) = spec.constructor() {
@@ -196,6 +231,45 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Every argument problem in `cfg`: the constructor, each setup step and
+/// each scenario call, converted against `spec` with placeholder addresses.
+/// Unlike `run`, it keeps going after the first problem.
+fn check(cfg: &GaugeConfig, spec: &ContractSpec) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut any = soroban_gauge_spec::AnyAddress;
+    match spec.constructor() {
+        Some(_) => {
+            if let Err(e) = spec.args(
+                soroban_gauge_spec::CONSTRUCTOR,
+                cfg.contract.constructor.as_ref(),
+                &mut any,
+            ) {
+                problems.push(format!("constructor: {e}"));
+            }
+        }
+        None if cfg.contract.constructor.is_some() => {
+            problems.push("constructor args are set but the contract has no constructor".into())
+        }
+        None => {}
+    }
+    for s in &cfg.scenarios {
+        for (i, step) in s.setup.iter().enumerate() {
+            if let Err(e) = spec.args(&step.function, step.args.as_ref(), &mut any) {
+                problems.push(format!(
+                    "scenario `{}`: setup step {} (`{}`): {e}",
+                    s.name,
+                    i + 1,
+                    step.function
+                ));
+            }
+        }
+        if let Err(e) = spec.args(&s.function, s.args.as_ref(), &mut any) {
+            problems.push(format!("scenario `{}`: {e}", s.name));
+        }
+    }
+    problems
 }
 
 /// Absolute, lexically normalised form of `p` (`.` and `..` resolved

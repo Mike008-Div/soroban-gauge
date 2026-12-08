@@ -22,6 +22,7 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+- `soroban-gauge check` validates gauge.toml against the contract spec without running it, and lists every problem (#11).
 
 ### Fixed
 

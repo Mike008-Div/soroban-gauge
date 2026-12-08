@@ -264,3 +264,36 @@ fn max_increase_must_be_finite() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
 }
+
+#[test]
+fn check_passes_on_the_example() {
+    let o = bin()
+        .args(["check", "-c"])
+        .arg(root().join("examples/counter/gauge.toml"))
+        .arg("--wasm")
+        .arg(fixture())
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("ok"));
+}
+
+#[test]
+fn check_lists_every_problem_and_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(
+        dir.path(),
+        &format!(
+            "{INCREMENT}\
+             [[scenario]]\nname = \"bad-type\"\nfn = \"increment\"\nargs = {{ user = \"@a\", by = \"lots\" }}\n\
+             [[scenario]]\nname = \"bad-name\"\nfn = \"increment\"\nargs = {{ usr = \"@a\", by = 1 }}\n"
+        ),
+    );
+    let o = bin().args(["check", "-c"]).arg(&cfg).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("2 problem(s)"), "{err}");
+    assert!(err.contains("scenario `bad-type`"), "{err}");
+    assert!(err.contains("scenario `bad-name`"), "{err}");
+    assert!(!err.contains("scenario `increment`"), "{err}");
+}

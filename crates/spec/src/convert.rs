@@ -21,6 +21,37 @@ pub trait AddressResolver {
     fn resolve(&mut self, literal: &str) -> Result<ScAddress, String>;
 }
 
+/// Resolver for checking arguments without running anything: accepts any
+/// `@name` (including `@self`) and anything shaped like a `G...`/`C...`
+/// strkey, and resolves them all to a placeholder address. Used by
+/// `soroban-gauge check`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct AnyAddress;
+
+impl AddressResolver for AnyAddress {
+    fn resolve(&mut self, literal: &str) -> Result<ScAddress, String> {
+        let ok = match literal.strip_prefix('@') {
+            Some(name) => !name.is_empty(),
+            None => {
+                literal.len() == 56
+                    && (literal.starts_with('G') || literal.starts_with('C'))
+                    && literal
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
+            }
+        };
+        if ok {
+            Ok(ScAddress::Contract(stellar_xdr::ContractId(
+                stellar_xdr::Hash([0; 32]),
+            )))
+        } else {
+            Err(format!(
+                "`{literal}` is not an address: use `@name`, `@self` or a G.../C... strkey"
+            ))
+        }
+    }
+}
+
 /// Literal standing for `None` inside arrays, where a key cannot be left out.
 const NONE: &str = "@none";
 
@@ -392,6 +423,19 @@ fn udt(
 mod tests {
     use super::*;
     use stellar_xdr::{ContractId, Hash};
+
+    #[test]
+    fn any_address_accepts_aliases_and_strkeys_only() {
+        let mut r = AnyAddress;
+        assert!(r.resolve("@alice").is_ok());
+        assert!(r.resolve("@self").is_ok());
+        assert!(r
+            .resolve("GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7")
+            .is_ok());
+        assert!(r.resolve("@").is_err());
+        assert!(r.resolve("alice").is_err());
+        assert!(r.resolve("G123").is_err());
+    }
 
     /// Gives every distinct name its own contract address, deterministically.
     struct Fake(Vec<String>);
