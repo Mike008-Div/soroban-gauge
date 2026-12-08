@@ -18,6 +18,7 @@ use soroban_gauge_spec::ContractSpec;
 #[command(
     name = "soroban-gauge",
     version,
+    long_version = long_version(),
     about = "Measure what every Soroban contract function costs, and fail CI when it grows",
     long_about = None
 )]
@@ -81,6 +82,20 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+}
+
+/// `--version` text: the gauge version plus the two versions that decide
+/// what its numbers mean, the soroban-sdk cost model and the report format.
+fn long_version() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        format!(
+            "{} (soroban-sdk {}, report format {})",
+            env!("CARGO_PKG_VERSION"),
+            soroban_gauge_runner::SDK_VERSION,
+            soroban_gauge_core::REPORT_FORMAT_VERSION
+        )
+    })
 }
 
 fn read(path: &Path) -> Result<Vec<u8>> {
