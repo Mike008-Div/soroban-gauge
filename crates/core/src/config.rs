@@ -12,6 +12,10 @@
 //! fn = "increment"
 //! args = { user = "@alice", by = 1 }
 //! ```
+//!
+//! Several contracts can be measured from one file with `[[contract]]`
+//! entries that each have a `name`, and a `contract = "name"` key on every
+//! scenario.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,7 +30,10 @@ pub const DEFAULT_CONFIG_FILE: &str = "gauge.toml";
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeConfig {
-    pub contract: ContractConfig,
+    /// The contracts to measure: one `[contract]` table, or several
+    /// `[[contract]]` entries with names. Never empty after parsing.
+    #[serde(rename = "contract", deserialize_with = "one_or_many")]
+    pub contracts: Vec<ContractConfig>,
     /// Default regression budget applied by `diff`.
     #[serde(default)]
     pub budget: Budget,
@@ -37,6 +44,10 @@ pub struct GaugeConfig {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ContractConfig {
+    /// Required when the file has more than one contract; scenarios refer to
+    /// their contract by this name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Path to the contract wasm, relative to the config file.
     pub wasm: PathBuf,
     /// Constructor arguments, by parameter name (or positionally as an array).
@@ -112,6 +123,10 @@ pub struct Scenario {
     /// Function to measure.
     #[serde(rename = "fn")]
     pub function: String,
+    /// Name of the `[[contract]]` this scenario calls. Optional when the
+    /// file has only one contract.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
     /// Arguments, by parameter name (table) or positionally (array).
     #[serde(default)]
     pub args: Option<toml::Value>,
@@ -142,7 +157,57 @@ pub struct Limits {
     pub fee_total: Option<i64>,
 }
 
+/// Accepts `[contract]` (one table) or `[[contract]]` (an array of tables).
+fn one_or_many<'de, D>(d: D) -> std::result::Result<Vec<ContractConfig>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error;
+    // Going through a Value keeps the real error (unknown key, wrong type)
+    // instead of the "did not match any variant" an untagged enum gives.
+    match toml::Value::deserialize(d)? {
+        v @ toml::Value::Array(_) => {
+            Vec::<ContractConfig>::deserialize(v).map_err(D::Error::custom)
+        }
+        v => ContractConfig::deserialize(v)
+            .map(|c| vec![c])
+            .map_err(D::Error::custom),
+    }
+}
+
+impl ContractConfig {
+    /// The wasm path resolved against the directory holding `config_path`.
+    pub fn wasm_path(&self, config_path: &Path) -> PathBuf {
+        match config_path.parent() {
+            Some(dir) if self.wasm.is_relative() => dir.join(&self.wasm),
+            _ => self.wasm.clone(),
+        }
+    }
+}
+
 impl GaugeConfig {
+    /// The first (for single-contract files, the only) contract.
+    pub fn contract(&self) -> &ContractConfig {
+        &self.contracts[0]
+    }
+
+    /// A config holding only `contract` (by index) and the scenarios that
+    /// call it, which is what the runner measures in one go.
+    pub fn for_contract(&self, index: usize) -> GaugeConfig {
+        let target = &self.contracts[index];
+        let single = self.contracts.len() == 1;
+        GaugeConfig {
+            contracts: vec![target.clone()],
+            budget: self.budget.clone(),
+            scenarios: self
+                .scenarios
+                .iter()
+                .filter(|s| single || s.contract == target.name)
+                .cloned()
+                .collect(),
+        }
+    }
+
     /// Parses `text`; `path` is only used in error messages.
     pub fn parse(text: &str, path: &Path) -> Result<Self> {
         let config: GaugeConfig = toml::from_str(text).map_err(|e| GaugeError::Config {
@@ -162,12 +227,10 @@ impl GaugeConfig {
         Self::parse(&text, path)
     }
 
-    /// The wasm path resolved against the directory holding `config_path`.
+    /// The first contract's wasm path resolved against the directory
+    /// holding `config_path`.
     pub fn wasm_path(&self, config_path: &Path) -> PathBuf {
-        match config_path.parent() {
-            Some(dir) if self.contract.wasm.is_relative() => dir.join(&self.contract.wasm),
-            _ => self.contract.wasm.clone(),
-        }
+        self.contract().wasm_path(config_path)
     }
 
     fn validate(&self, path: &Path) -> Result<()> {
@@ -175,6 +238,10 @@ impl GaugeConfig {
             path: path.to_path_buf(),
             message,
         };
+        if self.contracts.is_empty() {
+            return Err(err("no [contract] entry".into()));
+        }
+        let names = self.validate_contract_names().map_err(err)?;
         if self.scenarios.is_empty() {
             return Err(err("no [[scenario]] entries".into()));
         }
@@ -189,6 +256,29 @@ impl GaugeConfig {
             if s.function.trim().is_empty() {
                 return Err(err(format!("scenario `{}` has an empty `fn`", s.name)));
             }
+            match (&s.contract, self.contracts.len()) {
+                (None, 1) => {}
+                (None, _) => {
+                    return Err(err(format!(
+                        "scenario `{}` needs `contract = \"...\"` because the file has {} contracts ({})",
+                        s.name,
+                        self.contracts.len(),
+                        names.join(", ")
+                    )))
+                }
+                (Some(c), _) if !names.contains(&c.as_str()) => {
+                    return Err(err(format!(
+                        "scenario `{}` calls contract `{c}`, which is not defined{}",
+                        s.name,
+                        if names.is_empty() {
+                            " (give the [contract] a `name`)".to_string()
+                        } else {
+                            format!(" (defined: {})", names.join(", "))
+                        }
+                    )))
+                }
+                _ => {}
+            }
             for (i, step) in s.setup.iter().enumerate() {
                 if step.function.trim().is_empty() {
                     return Err(err(format!(
@@ -201,6 +291,32 @@ impl GaugeConfig {
         }
         self.budget.validate().map_err(err)?;
         Ok(())
+    }
+
+    /// Checks contract names (required and unique when there are several)
+    /// and returns the names that are set.
+    fn validate_contract_names(&self) -> std::result::Result<Vec<&str>, String> {
+        let mut names = Vec::new();
+        for (i, c) in self.contracts.iter().enumerate() {
+            match c.name.as_deref().map(str::trim) {
+                Some("") => return Err(format!("contract {} has an empty `name`", i + 1)),
+                Some(n) => {
+                    if names.contains(&n) {
+                        return Err(format!("duplicate contract name `{n}`"));
+                    }
+                    names.push(n);
+                }
+                None if self.contracts.len() > 1 => {
+                    return Err(format!(
+                        "contract {} needs a `name` because the file has {} contracts",
+                        i + 1,
+                        self.contracts.len()
+                    ))
+                }
+                None => {}
+            }
+        }
+        Ok(names)
     }
 }
 
@@ -291,6 +407,88 @@ args = { user = "@alice", by = 1 }
             e.to_string().contains("setup step 1 has an empty `fn`"),
             "{e}"
         );
+    }
+
+    const TWO_CONTRACTS: &str = r#"
+[[contract]]
+name = "counter"
+wasm = "counter.wasm"
+
+[[contract]]
+name = "token"
+wasm = "../token/token.wasm"
+
+[[scenario]]
+name = "increment"
+contract = "counter"
+fn = "increment"
+
+[[scenario]]
+name = "transfer"
+contract = "token"
+fn = "transfer"
+"#;
+
+    #[test]
+    fn unknown_contract_key_error_is_kept() {
+        let text = TWO_CONTRACTS.replace("wasm = \"counter.wasm\"", "wsam = \"counter.wasm\"");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("unknown field `wsam`"), "{e}");
+        let text = MINIMAL.replace("wasm =", "wsam =");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("unknown field `wsam`"), "{e}");
+    }
+
+    #[test]
+    fn parses_several_contracts() {
+        let c = GaugeConfig::parse(TWO_CONTRACTS, Path::new("gauge.toml")).unwrap();
+        assert_eq!(c.contracts.len(), 2);
+        assert_eq!(c.contracts[1].name.as_deref(), Some("token"));
+        let token = c.for_contract(1);
+        assert_eq!(token.contracts.len(), 1);
+        assert_eq!(token.scenarios.len(), 1);
+        assert_eq!(token.scenarios[0].name, "transfer");
+        assert_eq!(
+            token.wasm_path(Path::new("a/gauge.toml")),
+            PathBuf::from("a/../token/token.wasm")
+        );
+    }
+
+    #[test]
+    fn single_contract_form_still_parses() {
+        let c = GaugeConfig::parse(MINIMAL, Path::new("gauge.toml")).unwrap();
+        assert_eq!(c.contracts.len(), 1);
+        assert_eq!(c.contract().name, None);
+        assert_eq!(c.for_contract(0).scenarios.len(), 1);
+    }
+
+    #[test]
+    fn several_contracts_need_names_and_scenario_contracts() {
+        let text = TWO_CONTRACTS.replace("name = \"token\"\n", "");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("contract 2 needs a `name`"), "{e}");
+
+        let text = TWO_CONTRACTS.replace("contract = \"token\"\n", "");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("needs `contract = "), "{e}");
+
+        let text = TWO_CONTRACTS.replace("contract = \"token\"", "contract = \"tokn\"");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(
+            e.to_string().contains("`tokn`, which is not defined"),
+            "{e}"
+        );
+
+        let text = TWO_CONTRACTS.replace("name = \"token\"", "name = \"counter\"");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("duplicate contract name"), "{e}");
+    }
+
+    #[test]
+    fn scenario_names_are_unique_across_contracts() {
+        let text = TWO_CONTRACTS.replace("name = \"transfer\"", "name = \"increment\"");
+        let e = GaugeConfig::parse(&text, Path::new("g.toml")).unwrap_err();
+        assert!(e.to_string().contains("duplicate scenario name"), "{e}");
     }
 
     #[test]

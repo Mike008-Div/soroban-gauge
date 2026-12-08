@@ -22,6 +22,7 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+- Several contracts in one gauge.toml with named `[[contract]]` entries and `contract = "name"` on scenarios; the single `[contract]` form still works (#10).
 
 ### Fixed
 

@@ -264,3 +264,54 @@ fn max_increase_must_be_finite() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
 }
+
+#[test]
+fn run_measures_several_contracts_from_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(fixture(), dir.path().join("a.wasm")).unwrap();
+    std::fs::copy(fixture(), dir.path().join("b.wasm")).unwrap();
+    let cfg = dir.path().join("gauge.toml");
+    let ctor = "constructor = { admin = \"@admin\" }";
+    std::fs::write(
+        &cfg,
+        format!(
+            "[[contract]]\nname = \"a\"\nwasm = \"a.wasm\"\n{ctor}\n\
+             [[contract]]\nname = \"b\"\nwasm = \"b.wasm\"\n{ctor}\n\
+             [[scenario]]\nname = \"b-get\"\ncontract = \"b\"\nfn = \"get\"\nargs = {{ user = \"@x\" }}\n\
+             [[scenario]]\nname = \"a-inc\"\ncontract = \"a\"\nfn = \"increment\"\nargs = {{ user = \"@x\", by = 1 }}\n"
+        ),
+    )
+    .unwrap();
+    let out = dir.path().join("report.json");
+    let o = bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("-o")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
+    let s = report["scenarios"].as_array().unwrap();
+    assert_eq!(s.len(), 2);
+    // gauge.toml order, each tagged with its contract.
+    assert_eq!(s[0]["name"], "b-get");
+    assert_eq!(s[0]["contract"], "b");
+    assert_eq!(s[1]["contract"], "a");
+
+    // --wasm is ambiguous with several contracts.
+    let o = bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("--wasm")
+        .arg(fixture())
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+}
