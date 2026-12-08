@@ -30,9 +30,9 @@ struct Cli {
 enum Command {
     /// Measure every scenario in gauge.toml
     Run {
-        /// Config file
-        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
-        config: PathBuf,
+        /// Config file [default: gauge.toml in this or the nearest parent directory]
+        #[arg(short, long)]
+        config: Option<PathBuf>,
         /// Use this wasm instead of the one in gauge.toml
         #[arg(long)]
         wasm: Option<PathBuf>,
@@ -107,6 +107,16 @@ fn run(cli: Cli) -> Result<()> {
             filter,
             no_network_limits,
         } => {
+            let config = match config {
+                Some(c) => c,
+                None => {
+                    let cwd = std::env::current_dir().map_err(|source| GaugeError::Io {
+                        path: ".".into(),
+                        source,
+                    })?;
+                    soroban_gauge_core::config::find_config(&cwd)?
+                }
+            };
             let cfg = GaugeConfig::load(&config)?;
             let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
             let bytes = read(&wasm_path)?;

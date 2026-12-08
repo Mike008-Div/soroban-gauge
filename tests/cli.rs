@@ -264,3 +264,26 @@ fn max_increase_must_be_finite() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
 }
+
+#[test]
+fn run_finds_gauge_toml_in_a_parent_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    std::fs::create_dir_all(dir.path().join("src/nested")).unwrap();
+    write_config(dir.path(), INCREMENT);
+    let o = bin()
+        .current_dir(dir.path().join("src/nested"))
+        .arg("run")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn run_without_any_gauge_toml_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    let o = bin().current_dir(dir.path()).arg("run").output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no gauge.toml"));
+}
