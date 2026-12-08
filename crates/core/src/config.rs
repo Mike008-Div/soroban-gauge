@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{GaugeError, Result};
@@ -23,7 +24,7 @@ use crate::error::{GaugeError, Result};
 /// Default file name looked up when `--config` is not given.
 pub const DEFAULT_CONFIG_FILE: &str = "gauge.toml";
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeConfig {
     pub contract: ContractConfig,
@@ -34,19 +35,20 @@ pub struct GaugeConfig {
     pub scenarios: Vec<Scenario>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContractConfig {
     /// Path to the contract wasm, relative to the config file.
     pub wasm: PathBuf,
     /// Constructor arguments, by parameter name (or positionally as an array).
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub constructor: Option<toml::Value>,
 }
 
 /// How much a metric may grow between a baseline and a new report before
 /// `diff` fails. Percentages are of the baseline value.
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     /// Applies to every metric without its own entry in `metrics`.
@@ -104,7 +106,7 @@ impl Default for Budget {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     /// Unique name; it is the key `diff` matches reports on.
@@ -114,6 +116,7 @@ pub struct Scenario {
     pub function: String,
     /// Arguments, by parameter name (table) or positionally (array).
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub args: Option<toml::Value>,
     /// Calls made before the measured one, in order. They are not measured.
     #[serde(default)]
@@ -123,23 +126,36 @@ pub struct Scenario {
     pub limits: Limits,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
     #[serde(rename = "fn")]
     pub function: String,
     #[serde(default)]
+    #[schemars(with = "Option<serde_json::Value>")]
     pub args: Option<toml::Value>,
 }
 
 /// Absolute per-scenario ceilings. Any metric left out is unchecked.
-#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     pub instructions: Option<i64>,
     pub mem_bytes: Option<i64>,
     pub write_bytes: Option<u32>,
     pub fee_total: Option<i64>,
+}
+
+/// JSON Schema for gauge.toml, derived from the config types. The committed
+/// copy is `docs/gauge.schema.json`; a test fails when it is out of date.
+pub fn json_schema() -> serde_json::Value {
+    let mut schema = serde_json::to_value(schemars::schema_for!(GaugeConfig))
+        .expect("a schema always serialises");
+    schema["title"] = "gauge.toml".into();
+    schema["$id"] =
+        "https://raw.githubusercontent.com/soroban-forge-labs/soroban-gauge/main/docs/gauge.schema.json"
+            .into();
+    schema
 }
 
 impl GaugeConfig {
@@ -291,6 +307,44 @@ args = { user = "@alice", by = 1 }
             e.to_string().contains("setup step 1 has an empty `fn`"),
             "{e}"
         );
+    }
+
+    fn committed_schema_path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/gauge.schema.json")
+    }
+
+    /// Fails when a config field changed without regenerating the schema.
+    /// Regenerate with `UPDATE_SCHEMA=1 cargo test -p soroban-gauge-core schema`.
+    #[test]
+    fn committed_schema_is_up_to_date() {
+        let fresh = serde_json::to_string_pretty(&json_schema()).unwrap() + "\n";
+        let path = committed_schema_path();
+        if std::env::var_os("UPDATE_SCHEMA").is_some() {
+            std::fs::write(&path, &fresh).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed.replace("\r\n", "\n") == fresh,
+            "docs/gauge.schema.json is out of date; run `UPDATE_SCHEMA=1 cargo test -p soroban-gauge-core schema`"
+        );
+    }
+
+    #[test]
+    fn schema_validates_the_example_config() {
+        let validator = jsonschema::validator_for(&json_schema()).unwrap();
+        let example =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/counter/gauge.toml");
+        let toml: toml::Value = toml::from_str(&std::fs::read_to_string(example).unwrap()).unwrap();
+        let json = serde_json::to_value(toml).unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(&json)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+
+        // And rejects what deny_unknown_fields rejects.
+        let bad = serde_json::json!({ "contract": { "wsam": "x.wasm" }, "scenario": [] });
+        assert!(!validator.is_valid(&bad));
     }
 
     #[test]

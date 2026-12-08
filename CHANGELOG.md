@@ -22,6 +22,7 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+- JSON Schema for gauge.toml at `docs/gauge.schema.json`, for completion and validation in Taplo / Even Better TOML (#16).
 
 ### Fixed
 

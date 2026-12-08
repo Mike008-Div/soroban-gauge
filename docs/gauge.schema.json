@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "Budget": {
+      "additionalProperties": false,
+      "description": "How much a metric may grow between a baseline and a new report before\n`diff` fails. Percentages are of the baseline value.",
+      "properties": {
+        "max_increase_pct": {
+          "default": 5.0,
+          "description": "Applies to every metric without its own entry in `metrics`.",
+          "format": "double",
+          "type": "number"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "format": "double",
+            "type": "number"
+          },
+          "default": {},
+          "description": "Per-metric overrides, keyed by metric name (see `Resources::METRICS`).",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "ContractConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "constructor": {
+          "default": null,
+          "description": "Constructor arguments, by parameter name (or positionally as an array)."
+        },
+        "wasm": {
+          "description": "Path to the contract wasm, relative to the config file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "wasm"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Absolute per-scenario ceilings. Any metric left out is unchecked.",
+      "properties": {
+        "fee_total": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "instructions": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mem_bytes": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "write_bytes": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Scenario": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "default": null,
+          "description": "Arguments, by parameter name (table) or positionally (array)."
+        },
+        "fn": {
+          "description": "Function to measure.",
+          "type": "string"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits",
+          "default": {
+            "fee_total": null,
+            "instructions": null,
+            "mem_bytes": null,
+            "write_bytes": null
+          },
+          "description": "Absolute ceilings checked by `run`."
+        },
+        "name": {
+          "description": "Unique name; it is the key `diff` matches reports on.",
+          "type": "string"
+        },
+        "setup": {
+          "default": [],
+          "description": "Calls made before the measured one, in order. They are not measured.",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "fn"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "default": null
+        },
+        "fn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fn"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/soroban-forge-labs/soroban-gauge/main/docs/gauge.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "budget": {
+      "$ref": "#/$defs/Budget",
+      "default": {
+        "max_increase_pct": 5.0,
+        "metrics": {}
+      },
+      "description": "Default regression budget applied by `diff`."
+    },
+    "contract": {
+      "$ref": "#/$defs/ContractConfig"
+    },
+    "scenario": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Scenario"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract"
+  ],
+  "title": "gauge.toml",
+  "type": "object"
+}

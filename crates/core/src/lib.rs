@@ -13,6 +13,6 @@ pub mod config;
 pub mod error;
 pub mod report;
 
-pub use config::{Budget, ContractConfig, GaugeConfig, Limits, Scenario, Step};
+pub use config::{json_schema, Budget, ContractConfig, GaugeConfig, Limits, Scenario, Step};
 pub use error::{GaugeError, Result};
 pub use report::{Event, Fee, Report, Resources, ScenarioResult, Status, REPORT_FORMAT_VERSION};
