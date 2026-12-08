@@ -24,6 +24,7 @@ Entries are generated from Conventional Commit titles with
 - Table, Markdown and JSON output.
 - `--version` also prints the soroban-sdk version and report format (#7).
 - `run` without `-c` finds `gauge.toml` in parent directories, up to the repository root (#8).
+- Unknown gauge.toml keys suggest the closest valid key, e.g. ``did you mean `wasm`?`` (#9).
 
 ### Fixed
 
