@@ -63,6 +63,17 @@ From source (Rust 1.91+):
 cargo install --git https://github.com/soroban-forge-labs/soroban-gauge --locked
 ```
 
+Shell completions (bash, zsh, fish, powershell, elvish):
+
+```sh
+# zsh: put the script somewhere on $fpath
+soroban-gauge completions zsh > ~/.zfunc/_soroban-gauge
+# bash
+soroban-gauge completions bash > ~/.local/share/bash-completion/completions/soroban-gauge
+# fish
+soroban-gauge completions fish > ~/.config/fish/completions/soroban-gauge.fish
+```
+
 ## Quickstart
 
 ```sh
