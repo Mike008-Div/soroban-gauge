@@ -23,6 +23,27 @@ use crate::error::{GaugeError, Result};
 /// Default file name looked up when `--config` is not given.
 pub const DEFAULT_CONFIG_FILE: &str = "gauge.toml";
 
+/// Finds [`DEFAULT_CONFIG_FILE`] in `start` or the nearest parent directory
+/// that has one. The search stops at the filesystem root, or after checking
+/// a directory that contains `.git`, so it never leaves the repository.
+pub fn find_config(start: &Path) -> Result<PathBuf> {
+    for dir in start.ancestors() {
+        let candidate = dir.join(DEFAULT_CONFIG_FILE);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    Err(GaugeError::Config {
+        path: start.join(DEFAULT_CONFIG_FILE),
+        message: format!(
+            "no {DEFAULT_CONFIG_FILE} here or in any parent directory up to the repository root (pass one with --config)"
+        ),
+    })
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GaugeConfig {
@@ -373,6 +394,26 @@ colour = 1",
             e.to_string().contains("setup step 1 has an empty `fn`"),
             "{e}"
         );
+    }
+
+    #[test]
+    fn find_config_searches_parents() {
+        let dir = tempfile::tempdir().unwrap();
+        let deep = dir.path().join("a/b/c");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(dir.path().join("a/gauge.toml"), "").unwrap();
+        assert_eq!(find_config(&deep).unwrap(), dir.path().join("a/gauge.toml"));
+    }
+
+    #[test]
+    fn find_config_stops_at_the_repository_root() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("gauge.toml"), "").unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        let e = find_config(&repo.join("src")).unwrap_err();
+        assert!(e.to_string().contains("no gauge.toml"), "{e}");
     }
 
     #[test]

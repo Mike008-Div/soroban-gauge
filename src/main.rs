@@ -18,6 +18,7 @@ use soroban_gauge_spec::ContractSpec;
 #[command(
     name = "soroban-gauge",
     version,
+    long_version = long_version(),
     about = "Measure what every Soroban contract function costs, and fail CI when it grows",
     long_about = None
 )]
@@ -30,9 +31,9 @@ struct Cli {
 enum Command {
     /// Measure every scenario in gauge.toml
     Run {
-        /// Config file
-        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
-        config: PathBuf,
+        /// Config file [default: gauge.toml in this or the nearest parent directory]
+        #[arg(short, long)]
+        config: Option<PathBuf>,
         /// Use this wasm instead of the one in gauge.toml
         #[arg(long)]
         wasm: Option<PathBuf>,
@@ -83,6 +84,20 @@ enum Command {
     },
 }
 
+/// `--version` text: the gauge version plus the two versions that decide
+/// what its numbers mean, the soroban-sdk cost model and the report format.
+fn long_version() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        format!(
+            "{} (soroban-sdk {}, report format {})",
+            env!("CARGO_PKG_VERSION"),
+            soroban_gauge_runner::SDK_VERSION,
+            soroban_gauge_core::REPORT_FORMAT_VERSION
+        )
+    })
+}
+
 fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|source| GaugeError::Io {
         path: path.to_path_buf(),
@@ -107,6 +122,16 @@ fn run(cli: Cli) -> Result<()> {
             filter,
             no_network_limits,
         } => {
+            let config = match config {
+                Some(c) => c,
+                None => {
+                    let cwd = std::env::current_dir().map_err(|source| GaugeError::Io {
+                        path: ".".into(),
+                        source,
+                    })?;
+                    soroban_gauge_core::config::find_config(&cwd)?
+                }
+            };
             let cfg = GaugeConfig::load(&config)?;
             let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
             let bytes = read(&wasm_path)?;

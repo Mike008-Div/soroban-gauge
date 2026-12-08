@@ -264,3 +264,38 @@ fn max_increase_must_be_finite() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
 }
+
+#[test]
+fn version_names_the_sdk_and_report_format() {
+    let o = bin().arg("--version").output().unwrap();
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    let want = format!(
+        "soroban-gauge {} (soroban-sdk 29.0.1, report format 1)",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(out.contains(&want), "{out}");
+}
+
+#[test]
+fn run_finds_gauge_toml_in_a_parent_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    std::fs::create_dir_all(dir.path().join("src/nested")).unwrap();
+    write_config(dir.path(), INCREMENT);
+    let o = bin()
+        .current_dir(dir.path().join("src/nested"))
+        .arg("run")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn run_without_any_gauge_toml_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    let o = bin().current_dir(dir.path()).arg("run").output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no gauge.toml"));
+}
