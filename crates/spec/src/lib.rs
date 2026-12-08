@@ -42,6 +42,12 @@ pub struct Function {
 impl ContractSpec {
     /// Reads the spec embedded in `wasm`.
     pub fn from_wasm(wasm: &[u8]) -> Result<Self> {
+        if has_valid_wasm_header(wasm) && !has_contract_spec_section(wasm) {
+            return Err(GaugeError::Spec(
+                "no contractspecv0 section: is this a Soroban contract built with stellar contract build?"
+                    .into(),
+            ));
+        }
         let entries = soroban_spec::read::from_wasm(wasm)
             .map_err(|e| GaugeError::Spec(format!("reading contract spec from wasm: {e}")))?;
         Ok(Self { entries })
