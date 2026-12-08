@@ -26,6 +26,7 @@ Entries are generated from Conventional Commit titles with
 - `run` without `-c` finds `gauge.toml` in parent directories, up to the repository root (#8).
 - Unknown gauge.toml keys suggest the closest valid key, e.g. ``did you mean `wasm`?`` (#9).
 - Several contracts in one gauge.toml with named `[[contract]]` entries and `contract = "name"` on scenarios; the single `[contract]` form still works (#10).
+- `soroban-gauge check` validates gauge.toml against the contract spec without running it, and lists every problem (#11).
 
 ### Fixed
 

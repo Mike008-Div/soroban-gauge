@@ -14,7 +14,7 @@ use stellar_xdr::{
     ScSpecUdtUnionV0, ScVal,
 };
 
-pub use convert::AddressResolver;
+pub use convert::{AddressResolver, AnyAddress};
 pub use skeleton::skeleton_config;
 
 /// The parsed interface of one contract.
