@@ -534,6 +534,51 @@ mod tests {
         assert!(e.contains("no function `nope`"), "{e}");
     }
 
+    fn map_type(key: ScSpecTypeDef) -> ScSpecTypeDef {
+        use stellar_xdr::ScSpecTypeMap;
+        ScSpecTypeDef::Map(Box::new(ScSpecTypeMap {
+            key_type: Box::new(key),
+            value_type: Box::new(ScSpecTypeDef::I128),
+        }))
+    }
+
+    #[test]
+    fn map_u32_keys_convert_from_table_keys() {
+        let result = value(
+            &spec(),
+            &map_type(ScSpecTypeDef::U32),
+            &parse("{ 7 = \"100\" }"),
+            &mut Fake(vec![]),
+        )
+        .unwrap();
+        assert!(matches!(result, ScVal::Map(Some(_))));
+    }
+
+    #[test]
+    fn map_address_keys_accept_aliases() {
+        let mut resolver = Fake(vec![]);
+        let result = value(
+            &spec(),
+            &map_type(ScSpecTypeDef::Address),
+            &parse("{ \"@alice\" = \"100\" }"),
+            &mut resolver,
+        )
+        .unwrap();
+        assert!(matches!(result, ScVal::Map(Some(_))));
+    }
+
+    #[test]
+    fn map_symbol_keys_convert_from_table_keys() {
+        let result = value(
+            &spec(),
+            &map_type(ScSpecTypeDef::Symbol),
+            &parse("{ tokens = \"100\" }"),
+            &mut Fake(vec![]),
+        )
+        .unwrap();
+        assert!(matches!(result, ScVal::Map(Some(_))));
+    }
+
     #[test]
     fn reports_missing_and_out_of_range() {
         let e = spec()
