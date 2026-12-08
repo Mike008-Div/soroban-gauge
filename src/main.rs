@@ -133,16 +133,42 @@ fn run(cli: Cli) -> Result<()> {
                 }
             };
             let cfg = GaugeConfig::load(&config)?;
-            let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
-            let bytes = read(&wasm_path)?;
-            let report = soroban_gauge_runner::run(
-                &cfg,
-                &bytes,
-                &RunOptions {
-                    filter,
-                    no_network_limits,
-                },
-            );
+            if wasm.is_some() && cfg.contracts.len() > 1 {
+                return Err(GaugeError::Config {
+                    path: "--wasm".into(),
+                    message: format!(
+                        "{} has {} contracts; --wasm only works with one",
+                        config.display(),
+                        cfg.contracts.len()
+                    ),
+                });
+            }
+            let opts = RunOptions {
+                filter,
+                no_network_limits,
+            };
+            let mut report: Option<Report> = None;
+            for i in 0..cfg.contracts.len() {
+                let part = cfg.for_contract(i);
+                let wasm_path = match &wasm {
+                    Some(w) => w.clone(),
+                    None => part.wasm_path(&config),
+                };
+                let mut r = soroban_gauge_runner::run(&part, &read(&wasm_path)?, &opts);
+                if cfg.contracts.len() > 1 {
+                    for s in &mut r.scenarios {
+                        s.contract = part.contract().name.clone();
+                    }
+                }
+                match &mut report {
+                    None => report = Some(r),
+                    Some(all) => all.scenarios.extend(r.scenarios),
+                }
+            }
+            let mut report = report.expect("a config always has a contract");
+            // Report scenarios in gauge.toml order, not grouped by contract.
+            let order = |name: &str| cfg.scenarios.iter().position(|s| s.name == name);
+            report.scenarios.sort_by_key(|s| order(&s.name));
             print!("{}", soroban_gauge_report::render(&report, format));
             if let Some(out) = out {
                 write(&out, &soroban_gauge_report::render(&report, Format::Json))?;

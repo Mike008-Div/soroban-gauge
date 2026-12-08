@@ -12,6 +12,40 @@ ignored.
 | `wasm` | yes | Path to the contract wasm. Relative paths are relative to the config file, not the working directory. `run --wasm <path>` overrides it. |
 | `constructor` | if the contract has a constructor with parameters | Constructor arguments, in the same forms as `args` below. |
 
+## Several contracts
+
+To measure more than one contract from one file, use `[[contract]]` entries
+with a `name`, and say which contract each scenario calls:
+
+```toml
+[[contract]]
+name = "vault"
+wasm = "target/wasm32v1-none/release/vault.wasm"
+
+[[contract]]
+name = "router"
+wasm = "target/wasm32v1-none/release/router.wasm"
+constructor = { admin = "@admin" }
+
+[[scenario]]
+name = "deposit"
+contract = "vault"
+fn = "deposit"
+args = { from = "@alice", amount = 100 }
+```
+
+| Key | Where | Meaning |
+|---|---|---|
+| `name` | `[[contract]]` | Required and unique when there is more than one contract. |
+| `contract` | `[[scenario]]` | Required when there is more than one contract; optional with a single `[contract]`. |
+
+Each contract is deployed in its own fresh host for each of its scenarios, so
+contracts do not call each other here (see #33 for dependency contracts).
+Scenario names must be unique across the whole file, because `diff` matches
+scenarios by name. `run --wasm` only works with a single contract. In the JSON
+report each scenario carries a `contract` field, and the top-level `wasm`
+describes the first contract.
+
 ## `[budget]`
 
 Used by `soroban-gauge diff -c gauge.toml`.
@@ -32,6 +66,7 @@ never share state and their order does not matter.
 |---|---|---|
 | `name` | yes | Unique. `diff` matches scenarios by name, so renaming one makes it "new" in the next diff. |
 | `fn` | yes | Function to call. `soroban-gauge list <wasm>` shows them. |
+| `contract` | with several `[[contract]]` entries | Name of the contract to call. See [Several contracts](#several-contracts). |
 | `args` | if the function has parameters | See below. |
 | `setup` | no | Array of `{ fn = "...", args = ... }` calls made first, in order, and not measured. Use them to create the state the measured call needs. |
 | `[scenario.limits]` | no | Absolute ceilings checked by `run`: `instructions`, `mem_bytes`, `write_bytes`, `fee_total`. Exceeding one makes `run` exit 1. |
