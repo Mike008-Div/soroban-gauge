@@ -266,6 +266,92 @@ fn max_increase_must_be_finite() {
 }
 
 #[test]
+fn version_names_the_sdk_and_report_format() {
+    let o = bin().arg("--version").output().unwrap();
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    let want = format!(
+        "soroban-gauge {} (soroban-sdk 29.0.1, report format 1)",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(out.contains(&want), "{out}");
+}
+
+#[test]
+fn run_finds_gauge_toml_in_a_parent_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    std::fs::create_dir_all(dir.path().join("src/nested")).unwrap();
+    write_config(dir.path(), INCREMENT);
+    let o = bin()
+        .current_dir(dir.path().join("src/nested"))
+        .arg("run")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn run_without_any_gauge_toml_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+    let o = bin().current_dir(dir.path()).arg("run").output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no gauge.toml"));
+}
+
+#[test]
+fn run_measures_several_contracts_from_one_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(fixture(), dir.path().join("a.wasm")).unwrap();
+    std::fs::copy(fixture(), dir.path().join("b.wasm")).unwrap();
+    let cfg = dir.path().join("gauge.toml");
+    let ctor = "constructor = { admin = \"@admin\" }";
+    std::fs::write(
+        &cfg,
+        format!(
+            "[[contract]]\nname = \"a\"\nwasm = \"a.wasm\"\n{ctor}\n\
+             [[contract]]\nname = \"b\"\nwasm = \"b.wasm\"\n{ctor}\n\
+             [[scenario]]\nname = \"b-get\"\ncontract = \"b\"\nfn = \"get\"\nargs = {{ user = \"@x\" }}\n\
+             [[scenario]]\nname = \"a-inc\"\ncontract = \"a\"\nfn = \"increment\"\nargs = {{ user = \"@x\", by = 1 }}\n"
+        ),
+    )
+    .unwrap();
+    let out = dir.path().join("report.json");
+    let o = bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("-o")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out).unwrap()).unwrap();
+    let s = report["scenarios"].as_array().unwrap();
+    assert_eq!(s.len(), 2);
+    // gauge.toml order, each tagged with its contract.
+    assert_eq!(s[0]["name"], "b-get");
+    assert_eq!(s[0]["contract"], "b");
+    assert_eq!(s[1]["contract"], "a");
+
+    // --wasm is ambiguous with several contracts.
+    let o = bin()
+        .args(["run", "-c"])
+        .arg(&cfg)
+        .arg("--wasm")
+        .arg(fixture())
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
 fn check_passes_on_the_example() {
     let o = bin()
         .args(["check", "-c"])
@@ -296,4 +382,28 @@ fn check_lists_every_problem_and_exits_2() {
     assert!(err.contains("scenario `bad-type`"), "{err}");
     assert!(err.contains("scenario `bad-name`"), "{err}");
     assert!(!err.contains("scenario `increment`"), "{err}");
+}
+
+#[test]
+fn check_names_the_contract_when_there_are_several() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(fixture(), dir.path().join("a.wasm")).unwrap();
+    std::fs::copy(fixture(), dir.path().join("b.wasm")).unwrap();
+    let cfg = dir.path().join("gauge.toml");
+    let ctor = "constructor = { admin = \"@admin\" }";
+    std::fs::write(
+        &cfg,
+        format!(
+            "[[contract]]\nname = \"a\"\nwasm = \"a.wasm\"\n{ctor}\n\
+             [[contract]]\nname = \"b\"\nwasm = \"b.wasm\"\n{ctor}\n\
+             [[scenario]]\nname = \"a-ok\"\ncontract = \"a\"\nfn = \"get\"\nargs = {{ user = \"@x\" }}\n\
+             [[scenario]]\nname = \"b-bad\"\ncontract = \"b\"\nfn = \"nope\"\n"
+        ),
+    )
+    .unwrap();
+    let o = bin().args(["check", "-c"]).arg(&cfg).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("1 problem(s)"), "{err}");
+    assert!(err.contains("contract `b`: scenario `b-bad`"), "{err}");
 }
