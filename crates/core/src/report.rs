@@ -37,6 +37,9 @@ pub struct WasmInfo {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct ScenarioResult {
     pub name: String,
+    /// The `[[contract]]` the scenario called, when gauge.toml has several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
     #[serde(rename = "fn")]
     pub function: String,
     pub status: Status,

@@ -64,6 +64,9 @@
   from setup steps), each as its topics in short form, e.g.
   `{"topics": ["incremented", "address"]}`. Use it to see why
   `contract_events_size_bytes` changed.
+- `contract` appears on each scenario when gauge.toml has several
+  `[[contract]]` entries; it is the contract's `name`. The top-level `wasm`
+  then describes the first contract.
 - `limit_violations` appears when a `[scenario.limits]` ceiling was exceeded.
 - `format_version` changes only on breaking changes. `diff` refuses reports
   whose version it does not know.
