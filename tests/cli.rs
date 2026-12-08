@@ -266,6 +266,18 @@ fn max_increase_must_be_finite() {
 }
 
 #[test]
+fn version_names_the_sdk_and_report_format() {
+    let o = bin().arg("--version").output().unwrap();
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    let want = format!(
+        "soroban-gauge {} (soroban-sdk 29.0.1, report format 1)",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(out.contains(&want), "{out}");
+}
+
+#[test]
 fn run_finds_gauge_toml_in_a_parent_directory() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".git")).unwrap();
