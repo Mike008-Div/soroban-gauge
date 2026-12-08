@@ -1,7 +1,8 @@
 # gauge.toml reference
 
-`soroban-gauge run` reads `gauge.toml` from the current directory, or the file
-given with `-c`. Unknown keys are an error, so typos fail instead of being
+`soroban-gauge run` reads the file given with `-c`. Without `-c` it looks for
+`gauge.toml` in the current directory, then in each parent directory, stopping
+at the repository root (the first directory containing `.git`). Unknown keys are an error, so typos fail instead of being
 ignored.
 
 ## `[contract]`
