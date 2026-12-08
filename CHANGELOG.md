@@ -22,6 +22,7 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+- A missing contract wasm suggests `stellar contract build` (and `--wasm` for `run`) (#15).
 
 ### Fixed
 

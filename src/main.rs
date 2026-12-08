@@ -83,10 +83,24 @@ enum Command {
     },
 }
 
-fn read(path: &Path) -> Result<Vec<u8>> {
-    std::fs::read(path).map_err(|source| GaugeError::Io {
-        path: path.to_path_buf(),
-        source,
+/// Reads a contract wasm. When the file does not exist, adds a
+/// second line saying how to build it, since that is the usual reason.
+/// `flag_hint` names the option that points elsewhere, if the command has one.
+fn read_wasm(path: &Path, flag_hint: bool) -> Result<Vec<u8>> {
+    std::fs::read(path).map_err(|source| {
+        let source = if source.kind() == std::io::ErrorKind::NotFound {
+            let alt = if flag_hint { ", or pass --wasm" } else { "" };
+            std::io::Error::new(
+                source.kind(),
+                format!("{source}\nbuild it first with `stellar contract build`{alt}"),
+            )
+        } else {
+            source
+        };
+        GaugeError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
     })
 }
 
@@ -109,7 +123,7 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let cfg = GaugeConfig::load(&config)?;
             let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
-            let bytes = read(&wasm_path)?;
+            let bytes = read_wasm(&wasm_path, true)?;
             let report = soroban_gauge_runner::run(
                 &cfg,
                 &bytes,
@@ -160,7 +174,7 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
         Command::List { wasm } => {
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             if let Some(c) = spec.constructor() {
                 println!("constructor({})", params(&c));
             }
@@ -179,7 +193,7 @@ fn run(cli: Cli) -> Result<()> {
                     message: "already exists (use --force to overwrite)".into(),
                 });
             }
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             // gauge.toml resolves `wasm` relative to its own directory, so
             // store the path relative to where the config is written.
             let rel = relative_to(&wasm, out.parent().unwrap_or(Path::new("")))?;
