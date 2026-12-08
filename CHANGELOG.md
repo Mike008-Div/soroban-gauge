@@ -21,7 +21,16 @@ Entries are generated from Conventional Commit titles with
   to 128 bits, bool, Symbol, String, Bytes, BytesN, Address (`@name`,
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
+- Global `-q/--quiet`: `run` prints nothing on success and `diff` prints only its summary line; `-o` files are still written (#12).
 - Table, Markdown and JSON output.
+- `--version` also prints the soroban-sdk version and report format (#7).
+- `run` without `-c` finds `gauge.toml` in parent directories, up to the repository root (#8).
+- Unknown gauge.toml keys suggest the closest valid key, e.g. ``did you mean `wasm`?`` (#9).
+- Several contracts in one gauge.toml with named `[[contract]]` entries and `contract = "name"` on scenarios; the single `[contract]` form still works (#10).
+- `soroban-gauge check` validates gauge.toml against the contract spec without running it, and lists every problem (#11).
+- `soroban-gauge completions <shell>` prints a completion script for bash, zsh, fish, PowerShell or Elvish (#13).
+- `${VAR}` and `${VAR:-default}` in gauge.toml's wasm path and argument values, expanded after parsing (#14).
+- A missing contract wasm suggests `stellar contract build` (and `--wasm` for `run`) (#15).
 - JSON Schema for gauge.toml at `docs/gauge.schema.json`, for completion and validation in Taplo / Even Better TOML (#16).
 
 ### Fixed

@@ -1,7 +1,8 @@
 # gauge.toml reference
 
-`soroban-gauge run` reads `gauge.toml` from the current directory, or the file
-given with `-c`. Unknown keys are an error, so typos fail instead of being
+`soroban-gauge run` reads the file given with `-c`. Without `-c` it looks for
+`gauge.toml` in the current directory, then in each parent directory, stopping
+at the repository root (the first directory containing `.git`). Unknown keys are an error, so typos fail instead of being
 ignored.
 
 ## Editor support
@@ -34,6 +35,62 @@ After changing a config type, regenerate it with
 | `wasm` | yes | Path to the contract wasm. Relative paths are relative to the config file, not the working directory. `run --wasm <path>` overrides it. |
 | `constructor` | if the contract has a constructor with parameters | Constructor arguments, in the same forms as `args` below. |
 
+## Several contracts
+
+To measure more than one contract from one file, use `[[contract]]` entries
+with a `name`, and say which contract each scenario calls:
+
+```toml
+[[contract]]
+name = "vault"
+wasm = "target/wasm32v1-none/release/vault.wasm"
+
+[[contract]]
+name = "router"
+wasm = "target/wasm32v1-none/release/router.wasm"
+constructor = { admin = "@admin" }
+
+[[scenario]]
+name = "deposit"
+contract = "vault"
+fn = "deposit"
+args = { from = "@alice", amount = 100 }
+```
+
+| Key | Where | Meaning |
+|---|---|---|
+| `name` | `[[contract]]` | Required and unique when there is more than one contract. |
+| `contract` | `[[scenario]]` | Required when there is more than one contract; optional with a single `[contract]`. |
+
+Each contract is deployed in its own fresh host for each of its scenarios, so
+contracts do not call each other here (see #33 for dependency contracts).
+Scenario names must be unique across the whole file, because `diff` matches
+scenarios by name. `run --wasm` only works with a single contract. In the JSON
+report each scenario carries a `contract` field, and the top-level `wasm`
+describes the first contract.
+
+## Environment variables
+
+`${VAR}` and `${VAR:-default}` are replaced from the environment in each
+contract's `wasm`, in `constructor` values and in every `args` value (scenarios
+and setup steps):
+
+```toml
+[contract]
+wasm = "${WASM:-target/wasm32v1-none/release/counter.wasm}"
+
+[[scenario]]
+name = "read-deployed"
+fn = "balance"
+args = { id = "${TOKEN_ADDRESS}" }
+```
+
+- An unset variable without a default is a config error that names it.
+- `${VAR:-}` gives an empty default.
+- `$${` writes a literal `${`. A `$` not followed by `{` is left as is.
+- Substitution happens after the file is parsed, on the values only, so a
+  variable's contents can never change the structure of the file.
+
 ## `[budget]`
 
 Used by `soroban-gauge diff -c gauge.toml`.
@@ -54,6 +111,7 @@ never share state and their order does not matter.
 |---|---|---|
 | `name` | yes | Unique. `diff` matches scenarios by name, so renaming one makes it "new" in the next diff. |
 | `fn` | yes | Function to call. `soroban-gauge list <wasm>` shows them. |
+| `contract` | with several `[[contract]]` entries | Name of the contract to call. See [Several contracts](#several-contracts). |
 | `args` | if the function has parameters | See below. |
 | `setup` | no | Array of `{ fn = "...", args = ... }` calls made first, in order, and not measured. Use them to create the state the measured call needs. |
 | `[scenario.limits]` | no | Absolute ceilings checked by `run`: `instructions`, `mem_bytes`, `write_bytes`, `fee_total`. Exceeding one makes `run` exit 1. |

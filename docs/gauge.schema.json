@@ -29,6 +29,13 @@
           "default": null,
           "description": "Constructor arguments, by parameter name (or positionally as an array)."
         },
+        "name": {
+          "description": "Required when the file has more than one contract; scenarios refer to\ntheir contract by this name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "wasm": {
           "description": "Path to the contract wasm, relative to the config file.",
           "type": "string"
@@ -81,6 +88,13 @@
         "args": {
           "default": null,
           "description": "Arguments, by parameter name (table) or positionally (array)."
+        },
+        "contract": {
+          "description": "Name of the `[[contract]]` this scenario calls. Optional when the\nfile has only one contract.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "fn": {
           "description": "Function to measure.",
@@ -144,7 +158,19 @@
       "description": "Default regression budget applied by `diff`."
     },
     "contract": {
-      "$ref": "#/$defs/ContractConfig"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContractConfig"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/ContractConfig"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ],
+      "description": "The contracts to measure: one `[contract]` table, or several\n`[[contract]]` entries with names. Never empty after parsing."
     },
     "scenario": {
       "default": [],

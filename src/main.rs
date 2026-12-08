@@ -7,7 +7,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use soroban_gauge_core::config::DEFAULT_CONFIG_FILE;
 use soroban_gauge_core::{GaugeConfig, GaugeError, Report, Result};
 use soroban_gauge_report::Format;
@@ -18,10 +18,15 @@ use soroban_gauge_spec::ContractSpec;
 #[command(
     name = "soroban-gauge",
     version,
+    long_version = long_version(),
     about = "Measure what every Soroban contract function costs, and fail CI when it grows",
     long_about = None
 )]
 struct Cli {
+    /// Print only errors and the final summary line (`run`: nothing on
+    /// success). Files written with `-o` are unaffected.
+    #[arg(short, long, global = true)]
+    quiet: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -30,9 +35,9 @@ struct Cli {
 enum Command {
     /// Measure every scenario in gauge.toml
     Run {
-        /// Config file
-        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
-        config: PathBuf,
+        /// Config file [default: gauge.toml in this or the nearest parent directory]
+        #[arg(short, long)]
+        config: Option<PathBuf>,
         /// Use this wasm instead of the one in gauge.toml
         #[arg(long)]
         wasm: Option<PathBuf>,
@@ -65,6 +70,15 @@ enum Command {
         #[arg(short, long, default_value = "table")]
         format: Format,
     },
+    /// Check gauge.toml against the contract spec without running anything
+    Check {
+        /// Config file
+        #[arg(short, long, default_value = DEFAULT_CONFIG_FILE)]
+        config: PathBuf,
+        /// Use this wasm instead of the one in gauge.toml
+        #[arg(long)]
+        wasm: Option<PathBuf>,
+    },
     /// List the functions a contract exports, with parameter types
     List {
         /// Contract wasm
@@ -81,12 +95,45 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Print a shell completion script (bash, zsh, fish, powershell, elvish)
+    Completions {
+        /// Shell to generate the script for
+        shell: clap_complete::Shell,
+    },
 }
 
-fn read(path: &Path) -> Result<Vec<u8>> {
-    std::fs::read(path).map_err(|source| GaugeError::Io {
-        path: path.to_path_buf(),
-        source,
+/// `--version` text: the gauge version plus the two versions that decide
+/// what its numbers mean, the soroban-sdk cost model and the report format.
+fn long_version() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        format!(
+            "{} (soroban-sdk {}, report format {})",
+            env!("CARGO_PKG_VERSION"),
+            soroban_gauge_runner::SDK_VERSION,
+            soroban_gauge_core::REPORT_FORMAT_VERSION
+        )
+    })
+}
+
+/// Reads a contract wasm. When the file does not exist, adds a
+/// second line saying how to build it, since that is the usual reason.
+/// `flag_hint` names the option that points elsewhere, if the command has one.
+fn read_wasm(path: &Path, flag_hint: bool) -> Result<Vec<u8>> {
+    std::fs::read(path).map_err(|source| {
+        let source = if source.kind() == std::io::ErrorKind::NotFound {
+            let alt = if flag_hint { ", or pass --wasm" } else { "" };
+            std::io::Error::new(
+                source.kind(),
+                format!("{source}\nbuild it first with `stellar contract build`{alt}"),
+            )
+        } else {
+            source
+        };
+        GaugeError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
     })
 }
 
@@ -107,18 +154,56 @@ fn run(cli: Cli) -> Result<()> {
             filter,
             no_network_limits,
         } => {
+            let config = match config {
+                Some(c) => c,
+                None => {
+                    let cwd = std::env::current_dir().map_err(|source| GaugeError::Io {
+                        path: ".".into(),
+                        source,
+                    })?;
+                    soroban_gauge_core::config::find_config(&cwd)?
+                }
+            };
             let cfg = GaugeConfig::load(&config)?;
-            let wasm_path = wasm.unwrap_or_else(|| cfg.wasm_path(&config));
-            let bytes = read(&wasm_path)?;
-            let report = soroban_gauge_runner::run(
-                &cfg,
-                &bytes,
-                &RunOptions {
-                    filter,
-                    no_network_limits,
-                },
-            );
-            print!("{}", soroban_gauge_report::render(&report, format));
+            if wasm.is_some() && cfg.contracts.len() > 1 {
+                return Err(GaugeError::Config {
+                    path: "--wasm".into(),
+                    message: format!(
+                        "{} has {} contracts; --wasm only works with one",
+                        config.display(),
+                        cfg.contracts.len()
+                    ),
+                });
+            }
+            let opts = RunOptions {
+                filter,
+                no_network_limits,
+            };
+            let mut report: Option<Report> = None;
+            for i in 0..cfg.contracts.len() {
+                let part = cfg.for_contract(i);
+                let wasm_path = match &wasm {
+                    Some(w) => w.clone(),
+                    None => part.wasm_path(&config),
+                };
+                let mut r = soroban_gauge_runner::run(&part, &read_wasm(&wasm_path, true)?, &opts);
+                if cfg.contracts.len() > 1 {
+                    for s in &mut r.scenarios {
+                        s.contract = part.contract().name.clone();
+                    }
+                }
+                match &mut report {
+                    None => report = Some(r),
+                    Some(all) => all.scenarios.extend(r.scenarios),
+                }
+            }
+            let mut report = report.expect("a config always has a contract");
+            // Report scenarios in gauge.toml order, not grouped by contract.
+            let order = |name: &str| cfg.scenarios.iter().position(|s| s.name == name);
+            report.scenarios.sort_by_key(|s| order(&s.name));
+            if !cli.quiet {
+                print!("{}", soroban_gauge_report::render(&report, format));
+            }
             if let Some(out) = out {
                 write(&out, &soroban_gauge_report::render(&report, Format::Json))?;
             }
@@ -153,14 +238,66 @@ fn run(cli: Cli) -> Result<()> {
             }
             let diff =
                 soroban_gauge_diff::compare(&Report::load(&base)?, &Report::load(&head)?, &budget);
-            print!("{}", soroban_gauge_diff::render(&diff, format));
+            if cli.quiet {
+                println!("{}", soroban_gauge_diff::summary(&diff));
+            } else {
+                print!("{}", soroban_gauge_diff::render(&diff, format));
+            }
             match diff.regressions() {
                 0 => Ok(()),
                 n => Err(GaugeError::BudgetExceeded(n)),
             }
         }
+        Command::Check { config, wasm } => {
+            let cfg = GaugeConfig::load(&config)?;
+            if wasm.is_some() && cfg.contracts.len() > 1 {
+                return Err(GaugeError::Config {
+                    path: "--wasm".into(),
+                    message: format!(
+                        "{} has {} contracts; --wasm only works with one",
+                        config.display(),
+                        cfg.contracts.len()
+                    ),
+                });
+            }
+            let mut problems = Vec::new();
+            for i in 0..cfg.contracts.len() {
+                let part = cfg.for_contract(i);
+                let wasm_path = match &wasm {
+                    Some(w) => w.clone(),
+                    None => part.wasm_path(&config),
+                };
+                let spec = ContractSpec::from_wasm(&read_wasm(&wasm_path, true)?)?;
+                let found = check(&part, &spec);
+                match (&part.contract().name, cfg.contracts.len()) {
+                    (Some(name), n) if n > 1 => problems
+                        .extend(found.into_iter().map(|p| format!("contract `{name}`: {p}"))),
+                    _ => problems.extend(found),
+                }
+            }
+            if problems.is_empty() {
+                println!(
+                    "{}: ok ({} scenario(s))",
+                    config.display(),
+                    cfg.scenarios.len()
+                );
+                return Ok(());
+            }
+            Err(GaugeError::Config {
+                path: config,
+                message: format!(
+                    "{} problem(s):\n{}",
+                    problems.len(),
+                    problems
+                        .iter()
+                        .map(|p| format!("  - {p}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                ),
+            })
+        }
         Command::List { wasm } => {
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             if let Some(c) = spec.constructor() {
                 println!("constructor({})", params(&c));
             }
@@ -172,6 +309,15 @@ fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
+        Command::Completions { shell } => {
+            clap_complete::generate(
+                shell,
+                &mut Cli::command(),
+                "soroban-gauge",
+                &mut std::io::stdout(),
+            );
+            Ok(())
+        }
         Command::Init { wasm, out, force } => {
             if out.exists() && !force {
                 return Err(GaugeError::Config {
@@ -179,7 +325,7 @@ fn run(cli: Cli) -> Result<()> {
                     message: "already exists (use --force to overwrite)".into(),
                 });
             }
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             // gauge.toml resolves `wasm` relative to its own directory, so
             // store the path relative to where the config is written.
             let rel = relative_to(&wasm, out.parent().unwrap_or(Path::new("")))?;
@@ -196,6 +342,46 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Every argument problem in `cfg` (a single-contract slice from
+/// `GaugeConfig::for_contract`): the constructor, each setup step and each
+/// scenario call, converted against `spec` with placeholder addresses.
+/// Unlike `run`, it keeps going after the first problem.
+fn check(cfg: &GaugeConfig, spec: &ContractSpec) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut any = soroban_gauge_spec::AnyAddress;
+    match spec.constructor() {
+        Some(_) => {
+            if let Err(e) = spec.args(
+                soroban_gauge_spec::CONSTRUCTOR,
+                cfg.contract().constructor.as_ref(),
+                &mut any,
+            ) {
+                problems.push(format!("constructor: {e}"));
+            }
+        }
+        None if cfg.contract().constructor.is_some() => {
+            problems.push("constructor args are set but the contract has no constructor".into())
+        }
+        None => {}
+    }
+    for s in &cfg.scenarios {
+        for (i, step) in s.setup.iter().enumerate() {
+            if let Err(e) = spec.args(&step.function, step.args.as_ref(), &mut any) {
+                problems.push(format!(
+                    "scenario `{}`: setup step {} (`{}`): {e}",
+                    s.name,
+                    i + 1,
+                    step.function
+                ));
+            }
+        }
+        if let Err(e) = spec.args(&s.function, s.args.as_ref(), &mut any) {
+            problems.push(format!("scenario `{}`: {e}", s.name));
+        }
+    }
+    problems
 }
 
 /// Absolute, lexically normalised form of `p` (`.` and `..` resolved
