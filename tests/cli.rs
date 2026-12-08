@@ -264,3 +264,15 @@ fn max_increase_must_be_finite() {
     assert_eq!(o.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&o.stderr).contains("finite"));
 }
+
+#[test]
+fn version_names_the_sdk_and_report_format() {
+    let o = bin().arg("--version").output().unwrap();
+    assert!(o.status.success());
+    let out = String::from_utf8(o.stdout).unwrap();
+    let want = format!(
+        "soroban-gauge {} (soroban-sdk 29.0.1, report format 1)",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(out.contains(&want), "{out}");
+}
