@@ -116,10 +116,24 @@ fn long_version() -> &'static str {
     })
 }
 
-fn read(path: &Path) -> Result<Vec<u8>> {
-    std::fs::read(path).map_err(|source| GaugeError::Io {
-        path: path.to_path_buf(),
-        source,
+/// Reads a contract wasm. When the file does not exist, adds a
+/// second line saying how to build it, since that is the usual reason.
+/// `flag_hint` names the option that points elsewhere, if the command has one.
+fn read_wasm(path: &Path, flag_hint: bool) -> Result<Vec<u8>> {
+    std::fs::read(path).map_err(|source| {
+        let source = if source.kind() == std::io::ErrorKind::NotFound {
+            let alt = if flag_hint { ", or pass --wasm" } else { "" };
+            std::io::Error::new(
+                source.kind(),
+                format!("{source}\nbuild it first with `stellar contract build`{alt}"),
+            )
+        } else {
+            source
+        };
+        GaugeError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
     })
 }
 
@@ -172,7 +186,7 @@ fn run(cli: Cli) -> Result<()> {
                     Some(w) => w.clone(),
                     None => part.wasm_path(&config),
                 };
-                let mut r = soroban_gauge_runner::run(&part, &read(&wasm_path)?, &opts);
+                let mut r = soroban_gauge_runner::run(&part, &read_wasm(&wasm_path, true)?, &opts);
                 if cfg.contracts.len() > 1 {
                     for s in &mut r.scenarios {
                         s.contract = part.contract().name.clone();
@@ -253,7 +267,7 @@ fn run(cli: Cli) -> Result<()> {
                     Some(w) => w.clone(),
                     None => part.wasm_path(&config),
                 };
-                let spec = ContractSpec::from_wasm(&read(&wasm_path)?)?;
+                let spec = ContractSpec::from_wasm(&read_wasm(&wasm_path, true)?)?;
                 let found = check(&part, &spec);
                 match (&part.contract().name, cfg.contracts.len()) {
                     (Some(name), n) if n > 1 => problems
@@ -283,7 +297,7 @@ fn run(cli: Cli) -> Result<()> {
             })
         }
         Command::List { wasm } => {
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             if let Some(c) = spec.constructor() {
                 println!("constructor({})", params(&c));
             }
@@ -311,7 +325,7 @@ fn run(cli: Cli) -> Result<()> {
                     message: "already exists (use --force to overwrite)".into(),
                 });
             }
-            let spec = ContractSpec::from_wasm(&read(&wasm)?)?;
+            let spec = ContractSpec::from_wasm(&read_wasm(&wasm, false)?)?;
             // gauge.toml resolves `wasm` relative to its own directory, so
             // store the path relative to where the config is written.
             let rel = relative_to(&wasm, out.parent().unwrap_or(Path::new("")))?;

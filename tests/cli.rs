@@ -482,3 +482,42 @@ fn completions_for_every_shell() {
     let o = bin().args(["completions", "tcsh"]).output().unwrap();
     assert_eq!(o.status.code(), Some(2));
 }
+
+#[test]
+fn missing_wasm_suggests_building_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir.path().join("gauge.toml");
+    std::fs::write(
+        &cfg,
+        format!("[contract]\nwasm = \"target/missing.wasm\"\n{INCREMENT}"),
+    )
+    .unwrap();
+    let o = bin().args(["run", "-c"]).arg(&cfg).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("missing.wasm"), "{err}");
+    assert!(
+        err.contains("build it first with `stellar contract build`, or pass --wasm"),
+        "{err}"
+    );
+
+    let o = bin()
+        .arg("list")
+        .arg(dir.path().join("nope.wasm"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("stellar contract build"), "{err}");
+    assert!(!err.contains("--wasm"), "{err}");
+}
+
+#[test]
+fn other_wasm_read_errors_get_no_build_hint() {
+    // A directory exists but cannot be read as a file.
+    let dir = tempfile::tempdir().unwrap();
+    let o = bin().arg("list").arg(dir.path()).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("stellar contract build"), "{err}");
+}

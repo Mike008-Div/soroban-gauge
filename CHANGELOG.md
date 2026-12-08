@@ -30,6 +30,7 @@ Entries are generated from Conventional Commit titles with
 - `soroban-gauge check` validates gauge.toml against the contract spec without running it, and lists every problem (#11).
 - `soroban-gauge completions <shell>` prints a completion script for bash, zsh, fish, PowerShell or Elvish (#13).
 - `${VAR}` and `${VAR:-default}` in gauge.toml's wasm path and argument values, expanded after parsing (#14).
+- A missing contract wasm suggests `stellar contract build` (and `--wasm` for `run`) (#15).
 
 ### Fixed
 
