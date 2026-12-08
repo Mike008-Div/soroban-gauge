@@ -7,7 +7,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use soroban_gauge_core::config::DEFAULT_CONFIG_FILE;
 use soroban_gauge_core::{GaugeConfig, GaugeError, Report, Result};
 use soroban_gauge_report::Format;
@@ -80,6 +80,11 @@ enum Command {
         /// Overwrite an existing file
         #[arg(long)]
         force: bool,
+    },
+    /// Print a shell completion script (bash, zsh, fish, powershell, elvish)
+    Completions {
+        /// Shell to generate the script for
+        shell: clap_complete::Shell,
     },
 }
 
@@ -170,6 +175,15 @@ fn run(cli: Cli) -> Result<()> {
                     None => println!("{}({})", f.name, params(&f)),
                 }
             }
+            Ok(())
+        }
+        Command::Completions { shell } => {
+            clap_complete::generate(
+                shell,
+                &mut Cli::command(),
+                "soroban-gauge",
+                &mut std::io::stdout(),
+            );
             Ok(())
         }
         Command::Init { wasm, out, force } => {
