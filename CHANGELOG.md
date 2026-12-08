@@ -21,6 +21,7 @@ Entries are generated from Conventional Commit titles with
   to 128 bits, bool, Symbol, String, Bytes, BytesN, Address (`@name`,
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
+- Global `-q/--quiet`: `run` prints nothing on success and `diff` prints only its summary line; `-o` files are still written (#12).
 - Table, Markdown and JSON output.
 
 ### Fixed

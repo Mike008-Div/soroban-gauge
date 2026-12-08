@@ -139,6 +139,20 @@ fn verdict(c: &Change) -> &'static str {
 }
 
 /// Renders `diff` in `format`.
+/// The one-line verdict `render` ends with, e.g. `2 metric(s) over budget.`
+/// Printed on its own by `diff --quiet`.
+pub fn summary(diff: &Diff) -> String {
+    let over = diff.changes.iter().filter(|c| c.over_budget).count();
+    let failing = diff.now_failing.len();
+    match (over, failing) {
+        (0, 0) if diff.changes.is_empty() => "No changes.".to_string(),
+        (0, 0) => format!("{} change(s), all within budget.", diff.changes.len()),
+        (n, 0) => format!("{n} metric(s) over budget."),
+        (0, f) => format!("{f} scenario(s) now failing."),
+        (n, f) => format!("{n} metric(s) over budget, {f} scenario(s) now failing."),
+    }
+}
+
 pub fn render(diff: &Diff, format: Format) -> String {
     if format == Format::Json {
         return serde_json::to_string_pretty(diff).expect("diff serialises") + "\n";
@@ -182,15 +196,7 @@ pub fn render(diff: &Diff, format: Format) -> String {
             .iter()
             .map(|s| format!("not compared (failed in both reports): {s}")),
     );
-    let over = diff.changes.iter().filter(|c| c.over_budget).count();
-    let failing = diff.now_failing.len();
-    let summary = match (over, failing) {
-        (0, 0) if diff.changes.is_empty() => "No changes.".to_string(),
-        (0, 0) => format!("{} change(s), all within budget.", diff.changes.len()),
-        (n, 0) => format!("{n} metric(s) over budget."),
-        (0, f) => format!("{f} scenario(s) now failing."),
-        (n, f) => format!("{n} metric(s) over budget, {f} scenario(s) now failing."),
-    };
+    let summary = summary(diff);
 
     match format {
         Format::Markdown => {
