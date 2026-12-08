@@ -23,6 +23,10 @@ use soroban_gauge_spec::ContractSpec;
     long_about = None
 )]
 struct Cli {
+    /// Print only errors and the final summary line (`run`: nothing on
+    /// success). Files written with `-o` are unaffected.
+    #[arg(short, long, global = true)]
+    quiet: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -178,7 +182,9 @@ fn run(cli: Cli) -> Result<()> {
             // Report scenarios in gauge.toml order, not grouped by contract.
             let order = |name: &str| cfg.scenarios.iter().position(|s| s.name == name);
             report.scenarios.sort_by_key(|s| order(&s.name));
-            print!("{}", soroban_gauge_report::render(&report, format));
+            if !cli.quiet {
+                print!("{}", soroban_gauge_report::render(&report, format));
+            }
             if let Some(out) = out {
                 write(&out, &soroban_gauge_report::render(&report, Format::Json))?;
             }
@@ -213,7 +219,11 @@ fn run(cli: Cli) -> Result<()> {
             }
             let diff =
                 soroban_gauge_diff::compare(&Report::load(&base)?, &Report::load(&head)?, &budget);
-            print!("{}", soroban_gauge_diff::render(&diff, format));
+            if cli.quiet {
+                println!("{}", soroban_gauge_diff::summary(&diff));
+            } else {
+                print!("{}", soroban_gauge_diff::render(&diff, format));
+            }
             match diff.regressions() {
                 0 => Ok(()),
                 n => Err(GaugeError::BudgetExceeded(n)),

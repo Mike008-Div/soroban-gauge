@@ -407,3 +407,65 @@ fn check_names_the_contract_when_there_are_several() {
     assert!(err.contains("1 problem(s)"), "{err}");
     assert!(err.contains("contract `b`: scenario `b-bad`"), "{err}");
 }
+
+#[test]
+fn quiet_run_prints_nothing_and_quiet_diff_only_the_summary() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path(), INCREMENT);
+    let base = dir.path().join("base.json");
+    let o = bin()
+        .args(["run", "-q", "-c"])
+        .arg(&cfg)
+        .arg("-o")
+        .arg(&base)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(
+        o.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+    assert!(
+        o.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    // -o is still written.
+    assert!(base.exists());
+
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&base).unwrap()).unwrap();
+    let insns = v["scenarios"][0]["resources"]["instructions"]
+        .as_i64()
+        .unwrap();
+    v["scenarios"][0]["resources"]["instructions"] = (insns * 2).into();
+    let head = dir.path().join("head.json");
+    std::fs::write(&head, v.to_string()).unwrap();
+
+    // The flag is global, so it also works before the subcommand.
+    let o = bin()
+        .args(["--quiet", "diff"])
+        .arg(&base)
+        .arg(&head)
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout).trim(),
+        "1 metric(s) over budget."
+    );
+}
+
+#[test]
+fn quiet_run_still_reports_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(
+        dir.path(),
+        "[[scenario]]\nname = \"zero\"\nfn = \"increment\"\nargs = { user = \"@a\", by = 0 }\n",
+    );
+    let o = bin().args(["run", "-q", "-c"]).arg(&cfg).output().unwrap();
+    assert_eq!(o.status.code(), Some(3));
+    assert!(o.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("1 of 1 scenario(s) failed"));
+}
