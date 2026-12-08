@@ -22,6 +22,7 @@ Entries are generated from Conventional Commit titles with
   `@self`, strkeys), Option, Vec, Map, tuples, structs, unions and enums.
 - Per-scenario absolute limits, setup steps, `--filter`, `--no-network-limits`.
 - Table, Markdown and JSON output.
+- Unknown gauge.toml keys suggest the closest valid key, e.g. ``did you mean `wasm`?`` (#9).
 
 ### Fixed
 
