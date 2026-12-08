@@ -94,7 +94,9 @@ soroban-gauge diff base.json head.json -c gauge.toml
 ```
 
 `soroban-gauge list <wasm>` prints every function with its parameter types,
-which is what you need to write arguments.
+which is what you need to write arguments. `soroban-gauge check` then checks
+every argument in gauge.toml against those types without running anything,
+and lists all the problems at once.
 
 ## gauge.toml in one screen
 

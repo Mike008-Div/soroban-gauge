@@ -231,11 +231,11 @@ fn measure(
         Some(_) => spec
             .args(
                 soroban_gauge_spec::CONSTRUCTOR,
-                config.contract.constructor.as_ref(),
+                config.contract().constructor.as_ref(),
                 &mut accounts,
             )
             .map_err(|e| format!("constructor: {e}"))?,
-        None if config.contract.constructor.is_some() => {
+        None if config.contract().constructor.is_some() => {
             return Err(
                 "gauge.toml sets constructor args but the contract has no constructor".into(),
             )
