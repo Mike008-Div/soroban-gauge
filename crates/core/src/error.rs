@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 /// Every failure soroban-gauge reports. The binary maps each variant to a
-/// process exit code with [`GaugeError::exit_code`]; see `docs/exit-codes.md`.
+/// process exit code with [`GaugeError::exit_code`]; see `docs/exit-codes.md`
+/// and `docs/troubleshooting.md`.
 #[derive(Debug, thiserror::Error)]
 pub enum GaugeError {
     #[error("reading {path}: {source}")]

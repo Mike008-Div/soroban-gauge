@@ -145,7 +145,8 @@ other than comparison.
 
 How it differs from simulating against the network or calling
 `env.cost_estimate()` in your own tests: [docs/comparison.md](docs/comparison.md).
-Common questions: [docs/faq.md](docs/faq.md).
+Common questions: [docs/faq.md](docs/faq.md). Hit an error? See
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Architecture
 
