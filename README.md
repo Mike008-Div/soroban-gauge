@@ -121,8 +121,9 @@ setup = [                                # run first, not measured
 instructions = 2_000_000
 ```
 
-Full reference: [docs/gauge-toml.md](docs/gauge-toml.md). What each metric
-means: [docs/metrics.md](docs/metrics.md).
+Full reference: [docs/gauge-toml.md](docs/gauge-toml.md). Step-by-step token
+walkthrough: [docs/tutorial.md](docs/tutorial.md). What each metric means:
+[docs/metrics.md](docs/metrics.md).
 
 ## In CI
 
