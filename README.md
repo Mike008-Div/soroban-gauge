@@ -130,7 +130,8 @@ means: [docs/metrics.md](docs/metrics.md).
 dogfooding itself: on every pull request it measures the example contract on
 the PR and on `main`, posts the diff to the job summary and fails when the
 budget is exceeded. Copy it for your own contract; [docs/ci.md](docs/ci.md)
-walks through it.
+walks through it, and [docs/with-soroban-forge.md](docs/with-soroban-forge.md)
+shows how to add it next to workflows from `soroban-forge ci-init`.
 
 ## How accurate is it?
 
