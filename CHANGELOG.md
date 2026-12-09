@@ -32,6 +32,8 @@ Entries are generated from Conventional Commit titles with
 - `${VAR}` and `${VAR:-default}` in gauge.toml's wasm path and argument values, expanded after parsing (#14).
 - A missing contract wasm suggests `stellar contract build` (and `--wasm` for `run`) (#15).
 - JSON Schema for gauge.toml at `docs/gauge.schema.json`, for completion and validation in Taplo / Even Better TOML (#16).
+- DX guides for token benchmarking, troubleshooting and soroban-forge
+  projects; GitLab CI and CircleCI budget examples; spelling checks in CI.
 
 ### Fixed
 
