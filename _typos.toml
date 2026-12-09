@@ -1,0 +1,33 @@
+[files]
+extend-exclude = [
+  "Cargo.lock",
+  "examples/counter/Cargo.lock",
+  "examples/counter/test_snapshots/",
+  "fixtures/",
+  ".github/scripts/malware-guard.sh",
+]
+
+[default]
+extend-ignore-re = [
+  # Intentional typo examples used in suggestion tests and backlog descriptions.
+  "\\bwsam\\b",
+  "\\bincremnt\\b",
+]
+
+[default.extend-words]
+soroban = "soroban"
+stroop = "stroop"
+stroops = "stroops"
+strkey = "strkey"
+strkeys = "strkeys"
+muxed = "muxed"
+cdylib = "cdylib"
+scval = "scval"
+rustfmt = "rustfmt"
+clippy = "clippy"
+taplo = "taplo"
+schemars = "schemars"
+lychee = "lychee"
+binstall = "binstall"
+actionlint = "actionlint"
+shellcheck = "shellcheck"
